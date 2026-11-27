@@ -417,8 +417,12 @@ export function encodeQr(
  * reads as dark on light in a terminal with light text on a dark background (a phone camera also
  * reads the other way round).
  */
-export function renderQr(code: QrCode, opts: { color: boolean; quiet?: number }): string[] {
+export function renderQr(
+  code: QrCode,
+  opts: { color: boolean; quiet?: number; scale?: number },
+): string[] {
   const quiet = opts.quiet ?? 4;
+  const scale = opts.scale ?? 1;
   const side = code.size + 2 * quiet;
   const dark = (x: number, y: number) => {
     const mx = x - quiet;
@@ -427,7 +431,22 @@ export function renderQr(code: QrCode, opts: { color: boolean; quiet?: number })
       ? ((code.modules[my] as boolean[])[mx] as boolean)
       : false;
   };
+  const paint = (line: string) => (opts.color ? `\u001b[38;5;16;48;5;231m${line}\u001b[0m` : line);
   const lines: string[] = [];
+  if (scale >= 2) {
+    // One module row per line and two characters per module. On a cell twice as tall as it is wide
+    // this keeps modules square while making each one twice the size, which a phone camera reads
+    // far more easily than the half-block form below.
+    for (let y = 0; y < side; y++) {
+      let line = '';
+      for (let x = 0; x < side; x++) {
+        const d = dark(x, y);
+        line += opts.color ? (d ? '██' : '  ') : d ? '  ' : '██';
+      }
+      lines.push(paint(line));
+    }
+    return lines;
+  }
   for (let y = 0; y < side; y += 2) {
     let line = '';
     for (let x = 0; x < side; x++) {
@@ -436,7 +455,7 @@ export function renderQr(code: QrCode, opts: { color: boolean; quiet?: number })
       if (opts.color) line += top ? (bottom ? '█' : '▀') : bottom ? '▄' : ' ';
       else line += top ? (bottom ? ' ' : '▄') : bottom ? '▀' : '█';
     }
-    lines.push(opts.color ? `\u001b[38;5;16;48;5;231m${line}\u001b[0m` : line);
+    lines.push(paint(line));
   }
   return lines;
 }

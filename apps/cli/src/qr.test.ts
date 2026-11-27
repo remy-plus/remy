@@ -187,9 +187,9 @@ describe('encodeQr', () => {
 
   it('reads back as the same text, at both levels', () => {
     for (const level of ['L', 'M'] as const) {
-      const q = encodeQr('http://192.168.1.20:7790/#/sign-in?code=abc', { level });
+      const q = encodeQr('http://192.168.1.20:7790/#/s/abc', { level });
       const d = decode(q);
-      expect(d.text).toBe('http://192.168.1.20:7790/#/sign-in?code=abc');
+      expect(d.text).toBe('http://192.168.1.20:7790/#/s/abc');
       expect(d.level).toBe(level);
       expect(d.mask).toBe(q.mask);
     }
@@ -249,8 +249,8 @@ describe('encodeQr', () => {
   });
 
   it('is the same every time, and chooses a mask with the lowest penalty', () => {
-    const a = encodeQr('http://10.0.0.5:7790/#/sign-in?code=x');
-    const b = encodeQr('http://10.0.0.5:7790/#/sign-in?code=x');
+    const a = encodeQr('http://10.0.0.5:7790/#/s/x');
+    const b = encodeQr('http://10.0.0.5:7790/#/s/x');
     expect(a.modules).toEqual(b.modules);
     expect(a.mask).toBe(b.mask);
   });
@@ -293,6 +293,26 @@ describe('renderQr', () => {
     expect(body[0]).toBe(' '.repeat(q.size + 8)); // the quiet zone is blank (white)
     const firstFinderLine = body[2] as string; // modules rows 0 and 1
     expect(firstFinderLine.slice(4, 11)).toBe('█▀▀▀▀▀█'); // module rows 0 and 1 of a finder
+  });
+
+  it('draws each module twice as wide and one row per line at scale 2', () => {
+    const side = q.size + 8;
+    const lines = renderQr(q, { color: true, scale: 2 });
+    // one line per module row, so the code is twice as tall and twice as wide as the compact form
+    expect(lines).toHaveLength(side);
+    for (const l of lines) expect([...plain(l)]).toHaveLength(side * 2);
+    const body = lines.map((l) => plain(l));
+    expect(body[0]).toBe(' '.repeat(side * 2)); // the quiet zone is blank (white)
+    // the top row of the top-left finder: seven dark modules, each two characters wide
+    expect(body[4]?.slice(8, 22)).toBe('█'.repeat(14));
+  });
+
+  it('keeps the quiet zone light at scale 2 in plain mode too', () => {
+    const side = q.size + 8;
+    const lines = renderQr(q, { color: false, scale: 2 });
+    expect(lines).toHaveLength(side);
+    expect(new Set(lines[0])).toEqual(new Set(['█'])); // plain mode fills the light modules
+    expect(lines[0]).toHaveLength(side * 2);
   });
 
   it('draws the modules back: every half block says what its two modules are', () => {
