@@ -46,6 +46,7 @@ const TABLE: [pattern: string, name: RouteName][] = [
   ['/schedules/new', 'schedule-new'],
   ['/review', 'review'],
   ['/welcome/:step', 'welcome'],
+  ['/s/:code', 'sign-in'],
   ['/sign-in', 'sign-in'],
   ['/quiet', 'quiet'],
   ['/settings', 'settings'],

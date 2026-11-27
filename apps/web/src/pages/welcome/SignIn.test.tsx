@@ -170,6 +170,20 @@ describe('SignIn', () => {
       expect(new Headers(sent[0]?.[1]?.headers).get('authorization')).toBeNull();
     });
 
+    it('signs in from the short link `#/s/<code>` that `remy serve` prints now', async () => {
+      arrive('#/s/good-code');
+      const fetch = linkServer();
+      const { onSignedIn } = show(fetch);
+      await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+      expect(saved()).toBe('session-token');
+      // the code is gone from the address, and the page is left on the plain sign-in route
+      expect(window.location.hash).toBe('#/sign-in');
+      expect(window.location.href).not.toContain('good-code');
+      const sent = fetch.mock.calls.filter(([u]) => String(u).includes('/api/session/exchange'));
+      expect(sent).toHaveLength(1);
+      expect(String(sent[0]?.[1]?.body)).toBe('{"code":"good-code"}');
+    });
+
     it('says so and offers the token when the link was already used', async () => {
       arrive('#/sign-in?code=old-code');
       const { onSignedIn } = show(linkServer());

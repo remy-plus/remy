@@ -2,12 +2,22 @@
 // of copying the 43-character token. The code lives in memory only (never on disk, never in a log
 // except the one line the terminal prints), is stored as a SHA-256 hash, works once, and expires
 // after ten minutes. Redeeming it gives the browser its own session token (see serve-token.ts).
+import { randomBytes } from 'node:crypto';
 import { safeEqual } from './webhook-auth.ts';
 import { newToken, sha256Hex } from './webhook-token.ts';
 
 export const SIGN_IN_CODE_TTL_MS = 10 * 60_000;
 /** Codes that can wait at once (one per address a phone can reach, and a few `remy serve link`). */
 export const SIGN_IN_MAX_PENDING = 8;
+/**
+ * 16 bytes, 128 bits, written as 22 characters. That is far more than a code needs when it works
+ * once and expires in ten minutes, and every character saved makes the QR code a phone has to read
+ * smaller: 22 characters keeps the link inside a version 4 code instead of version 6.
+ */
+export const SIGN_IN_CODE_BYTES = 16;
+
+/** A new sign-in code: 22 characters, safe in a URL without escaping. */
+export const newSignInCode = (): string => randomBytes(SIGN_IN_CODE_BYTES).toString('base64url');
 
 export interface SignInCodes {
   /**
@@ -40,7 +50,7 @@ export function createSignInCodes(
   };
   return {
     mint(opts) {
-      const code = newToken();
+      const code = newSignInCode();
       add(sha256Hex(code), opts?.keep === true);
       return code;
     },
@@ -71,5 +81,5 @@ export function signInLink(host: string, port: number, code: string): string {
 
 /** The same for an address already written as `http://host:port` (see `reachableUrls`). */
 export function signInLinkAt(origin: string, code: string): string {
-  return `${origin.replace(/\/+$/, '')}/#/sign-in?code=${code}`;
+  return `${origin.replace(/\/+$/, '')}/#/s/${code}`;
 }
