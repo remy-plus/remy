@@ -147,7 +147,7 @@ describe('requestCodes (the command)', () => {
     const made = await requestCodes(home, 2, { sleep: s.sleep });
     expect(made).toHaveLength(2);
     expect(made[0]).not.toBe(made[1]);
-    expect(made[0]?.length).toBeGreaterThanOrEqual(43);
+    expect(made[0]?.length).toBe(22);
     expect(readdirSync(home)).toEqual([]);
     expect(s.codes.redeem(made[1] as string)).toBe(true);
     expect(s.codes.redeem(made[0] as string)).toBe(true);
@@ -271,9 +271,7 @@ describe('linkLines', () => {
   it('draws a QR code for each address a phone can open', async () => {
     const { lines, codes } = await run('0.0.0.0');
     const text = lines.join('\n');
-    const code = /Or open: http:\/\/192\.168\.1\.20:7790\/#\/sign-in\?code=([\w-]+)/.exec(
-      text,
-    )?.[1] as string;
+    const code = /Or open: http:\/\/192\.168\.1\.20:7790\/#\/s\/([\w-]+)/.exec(text)?.[1] as string;
     expect(code).toBeTruthy();
     expect(text).toContain('█');
     expect(codes.redeem(code)).toBe(true);
@@ -283,14 +281,14 @@ describe('linkLines', () => {
   it('gives a plain link, no code image, for a server on this computer only', async () => {
     const { lines, codes } = await run('127.0.0.1');
     expect(lines[0]).toContain('sign in on this computer');
-    const code = /127\.0\.0\.1:7790\/#\/sign-in\?code=([\w-]+)/.exec(lines.join('\n'))?.[1];
+    const code = /127\.0\.0\.1:7790\/#\/s\/([\w-]+)/.exec(lines.join('\n'))?.[1];
     expect(lines.join('\n')).not.toContain('█');
     expect(codes.redeem(code as string)).toBe(true);
   });
 
   it('uses the address given, for a name only the person knows', async () => {
     const { lines } = await run('0.0.0.0', { url: 'https://remy.tailnet.ts.net' });
-    expect(lines.join('\n')).toContain('https://remy.tailnet.ts.net/#/sign-in?code=');
+    expect(lines.join('\n')).toContain('https://remy.tailnet.ts.net/#/s/');
   });
 });
 
@@ -350,7 +348,7 @@ describe('remy serve link, against a running remy serve', () => {
     const o = { out: '', err: '' };
     expect(await cli(['serve', 'link'], deps(o, { isTTY: true }))).toBe(0);
     const out = plain(o.out);
-    const code = /127\.0\.0\.1:\d+\/#\/sign-in\?code=([\w-]+)/.exec(out)?.[1] as string;
+    const code = /127\.0\.0\.1:\d+\/#\/s\/([\w-]+)/.exec(out)?.[1] as string;
     expect(code).toBeTruthy();
     // the code is on the terminal only: not in a file, not in the server's output
     for (const f of readdirSync(home))
@@ -374,7 +372,7 @@ describe('remy serve link, against a running remy serve', () => {
       expect(out).toContain('scan this with its camera');
       expect(o.out).toContain('█');
       const code = new RegExp(
-        `http://${(lanAddress as string).replaceAll('.', '\\.')}:${server.port}/#/sign-in\\?code=([\\w-]+)`,
+        `http://${(lanAddress as string).replaceAll('.', '\\.')}:${server.port}/#/s/([A-Za-z0-9_-]+)`,
       ).exec(out)?.[1] as string;
       expect(code).toBeTruthy();
       const base = `http://${lanAddress}:${server.port}`;

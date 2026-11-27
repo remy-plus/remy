@@ -174,7 +174,7 @@ describe('remy serve', () => {
       const { h, port, stop } = await boot({ isTTY: true });
       expect(h.o.out).toContain('Remy is ready. Open this link to sign in on this computer');
       expect(h.o.out).not.toContain('Authorization: Bearer'); // no API jargon for a first visit
-      const link = /http:\/\/127\.0\.0\.1:\d+\/#\/sign-in\?code=([\w-]+)/.exec(h.o.out);
+      const link = /http:\/\/127\.0\.0\.1:\d+\/#\/s\/([\w-]+)/.exec(h.o.out);
       expect(link?.[1]).toBeTruthy();
       const code = link?.[1] as string;
       const r = await exchange(port, code);
@@ -190,7 +190,7 @@ describe('remy serve', () => {
 
     it('is not printed off a terminal, where a log may keep it', async () => {
       const { h, port, stop } = await boot({ isTTY: false });
-      expect(h.o.out).not.toContain('#/sign-in');
+      expect(h.o.out).not.toContain('#/s/');
       expect(h.o.out).not.toContain('code=');
       expect((await exchange(port, 'anything')).status).toBe(401);
       await stop();
@@ -209,7 +209,7 @@ describe('remy serve', () => {
         '--open',
       );
       expect(opened).toHaveLength(1);
-      const code = /#\/sign-in\?code=([\w-]+)$/.exec(opened[0] as string)?.[1] as string;
+      const code = /#\/s\/([\w-]+)$/.exec(opened[0] as string)?.[1] as string;
       expect(code).toBeTruthy();
       expect(h.o.out).not.toContain(code);
       expect((await exchange(port, code)).status).toBe(200);

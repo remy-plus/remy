@@ -19,8 +19,8 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { phoneUrls } from './serve-bind.ts';
 import { NETWORK_WARNING, phoneBlock } from './serve-phone.ts';
-import { type SignInCodes, signInLinkAt } from './serve-signin.ts';
-import { newToken, sha256Hex } from './webhook-token.ts';
+import { newSignInCode, type SignInCodes, signInLinkAt } from './serve-signin.ts';
+import { sha256Hex } from './webhook-token.ts';
 
 export const LINK_REQUEST_FILE = 'serve-link-request.json';
 export const LISTENING_FILE = 'serve-listening.json';
@@ -194,7 +194,7 @@ export async function requestCodes(
   try {
     if (now() - lstatSync(file).mtimeMs > LINK_REQUEST_MAX_AGE_MS) rmSync(file, { force: true });
   } catch {}
-  const codes = Array.from({ length: Math.min(count, 4) }, () => newToken());
+  const codes = Array.from({ length: Math.min(count, 4) }, () => newSignInCode());
   const tmp = `${file}.${process.pid}.tmp`;
   writePrivate(tmp, `${JSON.stringify({ hashes: codes.map(sha256Hex), at: now() })}\n`);
   try {

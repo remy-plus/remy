@@ -54,8 +54,16 @@ describe('createSignInCodes', () => {
   });
 
   it('puts the code after the # so a browser never sends it', () => {
-    expect(signInLink('127.0.0.1', 7790, 'abc')).toBe('http://127.0.0.1:7790/#/sign-in?code=abc');
-    expect(signInLink('::1', 7790, 'abc')).toBe('http://[::1]:7790/#/sign-in?code=abc');
+    expect(signInLink('127.0.0.1', 7790, 'abc')).toBe('http://127.0.0.1:7790/#/s/abc');
+    expect(signInLink('::1', 7790, 'abc')).toBe('http://[::1]:7790/#/s/abc');
+  });
+
+  it('makes a 22-character code, short enough to keep the QR code small', () => {
+    const codes = createSignInCodes();
+    const code = codes.mint();
+    expect(code).toHaveLength(22);
+    expect(code).toMatch(/^[A-Za-z0-9_-]+$/); // safe in a URL without escaping
+    expect(codes.redeem(code)).toBe(true);
   });
 });
 

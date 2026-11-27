@@ -146,7 +146,7 @@ describe('phoneSignInLines', () => {
     const codes = createSignInCodes();
     const lines = phoneSignInLines(origins, codes, { color: false });
     const text = lines.join('\n');
-    const found = [...text.matchAll(/Or open: (http:\/\/[\d.]+:7790)\/#\/sign-in\?code=([\w-]+)/g)];
+    const found = [...text.matchAll(/Or open: (http:\/\/[\d.]+:7790)\/#\/s\/([\w-]+)/g)];
     expect(found.map((m) => m[1])).toEqual(origins);
     const [first, second] = found.map((m) => m[2] as string);
     expect(first).not.toBe(second);
@@ -160,10 +160,20 @@ describe('phoneSignInLines', () => {
 
   it('draws the very link it prints', () => {
     const codes = createSignInCodes();
-    const lines = phoneSignInLines([origins[0] as string], codes, { color: false });
+    const lines = phoneSignInLines([origins[0] as string], codes, { color: false, scale: 1 });
     const link = /Or open: (\S+)/.exec(lines.join('\n'))?.[1] as string;
     const drawn = renderQr(encodeQr(link), { color: false });
     expect(lines.join('\n')).toContain(drawn.join('\n'));
+  });
+
+  it('draws the doubled form when asked, so a phone camera reads it faster', () => {
+    const codes = createSignInCodes();
+    const lines = phoneSignInLines([origins[0] as string], codes, { color: false, scale: 2 });
+    const link = /Or open: (\S+)/.exec(lines.join('\n'))?.[1] as string;
+    const drawn = renderQr(encodeQr(link), { color: false, scale: 2 });
+    expect(lines.join('\n')).toContain(drawn.join('\n'));
+    // the doubled form is taller than the compact one for the same link
+    expect(drawn.length).toBeGreaterThan(renderQr(encodeQr(link), { color: false }).length);
   });
 
   it('uses black on white whatever the terminal is, when colour is on', () => {
@@ -181,11 +191,12 @@ describe('phoneSignInLines', () => {
     expect(qrLines(`http://x/#${'a'.repeat(400)}`, false)).toEqual([]);
   });
 
-  it('fits the real link, 43-character code and all, in one code of version 6 or less', () => {
+  it('fits the real link, 22-character code and all, in one code of version 4 or less', () => {
     const codes = createSignInCodes();
     const link = signInLinkAt('http://192.168.100.200:7790', codes.mint());
-    expect(link.length).toBeGreaterThan(80);
-    expect(encodeQr(link).version).toBeLessThanOrEqual(6);
+    // Version 4 is 33 modules: small enough that the doubled form still fits a normal terminal.
+    expect(link.length).toBeLessThanOrEqual(62);
+    expect(encodeQr(link).version).toBeLessThanOrEqual(4);
   });
 });
 
@@ -445,7 +456,7 @@ describe('remy serve on every interface', () => {
       expect(out).toContain('scan this with its camera');
       expect(out).toContain(NETWORK_WARNING);
       const link = new RegExp(
-        `Or open: http://${(lanAddress as string).replaceAll('.', '\\.')}:${port}/#/sign-in\\?code=([\\w-]+)`,
+        `Or open: http://${(lanAddress as string).replaceAll('.', '\\.')}:${port}/#/s/([A-Za-z0-9_-]+)`,
       ).exec(out);
       const code = link?.[1] as string;
       expect(code).toBeTruthy();

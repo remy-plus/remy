@@ -19,11 +19,24 @@ function probeFor(api: RemyApi): RemyApi {
 }
 
 /**
- * The one-time code in the address (`#/sign-in?code=...`), taken out of the address bar at once so
- * it is not left in the history, a screenshot or a shared link. Undefined when there is none.
+ * The one-time code in the address, taken out of the address bar at once so it is not left in the
+ * history, a screenshot or a shared link. Undefined when there is none.
+ *
+ * Two shapes are read: `#/s/<code>`, which `remy serve` prints now because a short link makes a
+ * smaller QR code, and the older `#/sign-in?code=<code>`, so a link printed before an upgrade still
+ * works.
  */
 export function takeCodeFromAddress(): string | undefined {
   const hash = window.location.hash;
+  const short = /^#\/s\/([^/?#]+)/.exec(hash);
+  if (short) {
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${window.location.search}#/sign-in`,
+    );
+    return short[1] || undefined;
+  }
   const at = hash.indexOf('?');
   if (at < 0) return undefined;
   const params = new URLSearchParams(hash.slice(at + 1));
