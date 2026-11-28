@@ -266,6 +266,9 @@ importers:
       '@remy/models':
         specifier: workspace:*
         version: link:../../packages/models
+      '@remy/qr':
+        specifier: workspace:*
+        version: link:../../packages/qr
       '@remy/store':
         specifier: workspace:*
         version: link:../../packages/store
@@ -284,6 +287,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@remy/qr':
+        specifier: workspace:*
+        version: link:../../packages/qr
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -399,6 +405,8 @@ importers:
       '@remy/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/qr: {}
 
   packages/store:
     dependencies:

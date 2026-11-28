@@ -19,9 +19,10 @@ import { Placeholder } from './pages/Placeholder.tsx';
 import { Settings } from './pages/settings/Settings.tsx';
 import { Review } from './pages/tasks/Review.tsx';
 import { Task } from './pages/tasks/Task.tsx';
+import { Phone } from './pages/welcome/Phone.tsx';
 import { Quiet } from './pages/welcome/Quiet.tsx';
 import { SignIn } from './pages/welcome/SignIn.tsx';
-import { useFirstRun, useModelGate } from './pages/welcome/useFirstRun.ts';
+import { hasToken, useFirstRun, useModelGate } from './pages/welcome/useFirstRun.ts';
 import { Welcome } from './pages/welcome/Welcome.tsx';
 import { matchRoute, useHashPath } from './router.ts';
 import { applyServerPrefs, bindServerSettings } from './settings.ts';
@@ -73,6 +74,8 @@ function Page({ path }: { path: string }) {
       return <Welcome step={params.step} />;
     case 'sign-in':
       return <SignIn />;
+    case 'phone':
+      return <Phone />;
     case 'quiet':
       return <Quiet />;
     default:
@@ -81,7 +84,7 @@ function Page({ path }: { path: string }) {
 }
 
 /** These screens are full-page, as in the frames: no bar across the top. */
-const BARE = new Set(['welcome', 'sign-in', 'quiet']);
+const BARE = new Set(['welcome', 'sign-in', 'phone', 'quiet']);
 
 export function App() {
   const path = useHashPath();
@@ -92,9 +95,11 @@ export function App() {
   const main = useRef<HTMLElement>(null);
   const shown = useRef(path);
   useDocumentTitle(main, path);
-  // With a real server, copy its saved settings in once, then write each change back.
+  // With a real server, copy its saved settings in once, then write each change back. Without a
+  // token every call would be refused, and the refusal would send the page to sign-in: the phone
+  // sign-in page is opened before anyone has signed in, so it must not ask.
   useEffect(() => {
-    if (api.kind !== 'http') return;
+    if (api.kind !== 'http' || !hasToken()) return;
     let live = true;
     api
       .settings()

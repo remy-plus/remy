@@ -1,0 +1,15 @@
+{
+  "name": "@remy/qr",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "A small QR code encoder, so a sign-in link can be shown as a code a phone camera reads. No dependency, no Node built-ins: the terminal and the web app both draw from it.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@remy/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  }
+}

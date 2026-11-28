@@ -18,6 +18,7 @@ export type RouteName =
   | 'schedule-new'
   | 'welcome'
   | 'sign-in'
+  | 'phone'
   | 'quiet'
   | 'chat'
   | 'activity'
@@ -48,6 +49,7 @@ const TABLE: [pattern: string, name: RouteName][] = [
   ['/welcome/:step', 'welcome'],
   ['/s/:code', 'sign-in'],
   ['/sign-in', 'sign-in'],
+  ['/phone', 'phone'],
   ['/quiet', 'quiet'],
   ['/settings', 'settings'],
   ['/settings/:section', 'settings-section'],

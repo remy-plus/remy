@@ -7,6 +7,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  // Workspace packages are read from their TypeScript source, the same way the CLI runs them, so a
+  // change to one is picked up without a build step in between.
+  resolve: { conditions: ['@remy/source'] },
   build: { target: 'es2023', sourcemap: false, assetsInlineLimit: 0 },
   server: { proxy: { '/api': 'http://127.0.0.1:7790' } },
   test: {

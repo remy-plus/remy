@@ -73,10 +73,15 @@ export function createSignInCodes(
   };
 }
 
+/** `http://host:port`, with the brackets an IPv6 address needs. */
+export function originAt(host: string, port: number): string {
+  const name = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  return `http://${name}:${port}`;
+}
+
 /** The link to print or open. The code sits after the #, so a browser never sends it to a server. */
 export function signInLink(host: string, port: number, code: string): string {
-  const name = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
-  return signInLinkAt(`http://${name}:${port}`, code);
+  return signInLinkAt(originAt(host, port), code);
 }
 
 /** The same for an address already written as `http://host:port` (see `reachableUrls`). */

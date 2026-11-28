@@ -313,6 +313,8 @@ describe('remy serve link, against a running remy serve', () => {
     isTTY: false,
     store: new MemoryEventStore(),
     model: new ScriptedModelClient([]),
+    // A test must never open a real browser window; the ones that care pass their own.
+    openUrl: async () => false,
     ...extra,
   });
 
@@ -382,6 +384,36 @@ describe('remy serve link, against a running remy serve', () => {
     },
     20_000,
   );
+
+  it('opens the page that draws the code, and says where it is if the browser did not take it', async () => {
+    const server = await boot('0.0.0.0');
+    const o = { out: '', err: '' };
+    const opened: string[] = [];
+    expect(
+      await cli(
+        ['serve', 'link'],
+        deps(o, {
+          isTTY: true,
+          openUrl: async (url) => {
+            opened.push(url);
+            return true;
+          },
+        }),
+      ),
+    ).toBe(0);
+    const out = plain(o.out);
+    expect(out).toContain('A page just opened with a code to scan');
+    expect(o.out).not.toContain('█'); // the browser draws it now
+    expect(opened).toHaveLength(1);
+    const page = new URL(opened[0] as string);
+    expect(page.hash.startsWith('#/phone?')).toBe(true);
+    const params = new URLSearchParams(page.hash.slice(page.hash.indexOf('?') + 1));
+    const code = /#\/s\/([A-Za-z0-9_-]+)$/.exec(params.get('to') as string)?.[1] as string;
+    expect(code).toBeTruthy();
+    const base = `http://127.0.0.1:${server.port}`;
+    expect((await exchange(base, code)).status).toBe(200);
+    await server.stop();
+  }, 20_000);
 
   it('is refused off a terminal, where the code could be kept', async () => {
     const server = await boot('127.0.0.1');
