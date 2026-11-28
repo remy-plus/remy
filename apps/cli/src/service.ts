@@ -97,10 +97,51 @@ WantedBy=default.target
 `;
 }
 
+/** What macOS says about one background item, under "Allow in the Background". */
+export interface BackgroundItem {
+  /** True when the switch is on. */
+  enabled: boolean;
+  /** The row the switch sits under: the app that installed the item. */
+  parent?: string;
+}
+
+/**
+ * Reads one item out of `sfltool dumpbtm`. macOS keeps the switch in a database that needs no
+ * special rights to read, and an item's identifier there is its label with a number in front
+ * ("8.plus.remy.daemon"). Undefined when the dump does not mention it, so a macOS that words this
+ * differently says nothing rather than something wrong.
+ */
+export function backgroundItemFrom(dump: string, label: string): BackgroundItem | undefined {
+  for (const block of dump.split(/^\s*#\d+:\s*$/m)) {
+    const id = /^\s*Identifier:\s*(\S+)\s*$/m.exec(block)?.[1];
+    if (id === undefined || (id !== label && !id.endsWith(`.${label}`))) continue;
+    const disposition = /^\s*Disposition:\s*(.*)$/m.exec(block)?.[1] ?? '';
+    const parent = /^\s*Parent Identifier:\s*(.*)$/m.exec(block)?.[1]?.trim();
+    return { enabled: !/\bdisabled\b/.test(disposition), ...(parent ? { parent } : {}) };
+  }
+  return undefined;
+}
+
+/**
+ * What to say when macOS has the item switched off. The daemon is running now, so this is not an
+ * error: it is the one thing that decides whether it comes back after a restart, and saying
+ * "starts when you log in" without it is how a person loses an evening to a daemon that never does.
+ */
+export function switchedOffMessage(item: BackgroundItem): string {
+  const what = item.parent ? `${item.parent} is` : 'it is';
+  return `The daemon is on, but macOS will not start it at login: ${what} switched off under Allow in the Background. Turn it on in System Settings, General, Login Items & Extensions.`;
+}
+
 /** macOS: a LaunchAgent that starts at login. */
 export function launchdInstaller(ctx: ServiceContext): ServiceInstaller {
   const plist = join(ctx.homeDir, 'Library', 'LaunchAgents', `${LAUNCH_LABEL}.plist`);
   const isOn = () => ctx.run('launchctl', ['list', LAUNCH_LABEL]).status === 0;
+  // Only `install` asks: the dump takes a couple of seconds, which is fine once and too slow for
+  // `remy daemon status`.
+  const backgroundItem = () => {
+    const r = ctx.run('sfltool', ['dumpbtm']);
+    return r.status === 0 ? backgroundItemFrom(r.stdout ?? '', LAUNCH_LABEL) : undefined;
+  };
   return {
     kind: 'launchd',
     label: 'macOS LaunchAgent',
@@ -111,7 +152,10 @@ export function launchdInstaller(ctx: ServiceContext): ServiceInstaller {
       ctx.run('launchctl', ['unload', plist]);
       if (ctx.run('launchctl', ['load', '-w', plist]).status !== 0)
         throw new Error('macOS did not start the daemon.');
-      return 'The daemon is on and starts when you log in.';
+      const item = backgroundItem();
+      return item && !item.enabled
+        ? switchedOffMessage(item)
+        : 'The daemon is on and starts when you log in.';
     },
     uninstall() {
       ctx.run('launchctl', ['unload', '-w', plist]);
