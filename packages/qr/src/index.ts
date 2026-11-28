@@ -1,6 +1,7 @@
-// A small QR code encoder (ISO/IEC 18004), so `remy serve` can show a sign-in link a phone camera
+// A small QR code encoder (ISO/IEC 18004), so a sign-in link can be shown as a code a phone camera
 // reads. Byte mode only, error correction levels L and M, versions 1 to 10 (a link of up to 213
-// characters at L). No dependency. The steps follow the standard: the data bits, Reed-Solomon over
+// characters at L). No dependency, and no Node built-ins, so the web app draws from the same
+// encoder the terminal does. The steps follow the standard: the data bits, Reed-Solomon over
 // GF(256) per block, block interleaving, the function patterns, the zigzag placement, the eight
 // masks scored by the four penalty rules, then the format and version bits.
 

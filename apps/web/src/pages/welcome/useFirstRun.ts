@@ -19,7 +19,7 @@ export function useFirstRun(path: string) {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('mock') === '1') return;
     const { name } = matchRoute(path);
-    if (name === 'sign-in' || name === 'welcome' || name === 'quiet') return;
+    if (name === 'sign-in' || name === 'phone' || name === 'welcome' || name === 'quiet') return;
     if (!hasToken()) window.location.hash = '#/sign-in';
   }, [path]);
 }

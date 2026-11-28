@@ -14,10 +14,13 @@ const ALLOWED: Record<string, string[]> = {
   'packages/store': ['core'],
   'packages/mcp': ['core'],
   'packages/browser': ['core', 'tools'],
+  // A pure encoder: no Remy package, and no Node built-ins, so the web app can draw from it too.
+  'packages/qr': [],
   'packages/evals': ['core', 'models', 'tools', 'store', 'mcp', 'browser'],
-  // The web app is a static page that talks to `remy serve` over HTTP only: no workspace package.
-  'apps/web': [],
-  'apps/cli': ['core', 'models', 'tools', 'store', 'evals', 'mcp', 'browser'],
+  // The web app is a static page that talks to `remy serve` over HTTP only. The one exception is
+  // the QR encoder, which has to run in the browser to draw a code the phone can scan.
+  'apps/web': ['qr'],
+  'apps/cli': ['core', 'models', 'tools', 'store', 'evals', 'mcp', 'browser', 'qr'],
 };
 
 // Third-party runtime dependencies `core` may use. Everything else goes behind a port.

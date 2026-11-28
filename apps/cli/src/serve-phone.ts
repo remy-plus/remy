@@ -1,7 +1,7 @@
-// What `remy serve` prints so a phone on the same network can sign in by scanning: for each address
-// the phone can reach, a one-time link and the same link as a QR code. The code is made here and
-// shown on the terminal only; it is never logged or saved (see serve-signin.ts).
-import { encodeQr, type QrCode, renderQr } from './qr.ts';
+// What `remy serve` shows so a phone on the same network can sign in by scanning: a page in the
+// browser with the link drawn as a QR code, and the same link as text. The code is made here and
+// shown only on a terminal or in that page; it is never logged or saved (see serve-signin.ts).
+import { encodeQr, type QrCode, renderQr } from '@remy/qr';
 import { type SignInCodes, signInLinkAt } from './serve-signin.ts';
 
 export const NETWORK_WARNING =
@@ -37,6 +37,17 @@ export function phoneBlock(origin: string, code: string, color: boolean, scale?:
     ...qrLines(link, color, scale),
     `Or open: ${link}`,
   ];
+}
+
+/**
+ * The page on this computer that shows a phone's sign-in code. A browser draws the code as large as
+ * the screen and can fill it with one click, which a terminal cannot, so this is what `remy serve`
+ * opens when it can. The link to draw and the moment it stops working sit after the "#", so neither
+ * is ever sent to the server.
+ */
+export function phonePageUrl(localOrigin: string, phoneLink: string, until: number): string {
+  const params = new URLSearchParams({ to: phoneLink, until: String(until) });
+  return `${localOrigin.replace(/\/+$/, '')}/#/phone?${params.toString()}`;
 }
 
 /**

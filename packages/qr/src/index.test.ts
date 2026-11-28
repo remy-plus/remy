@@ -17,7 +17,7 @@ import {
   rsDivisor,
   rsRemainder,
   versionBits,
-} from './qr.ts';
+} from './index.ts';
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal colour codes
 const plain = (s: string) => s.replace(/\u001b\[[0-9;]*m/g, '');

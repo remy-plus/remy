@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/core" },
     { "path": "packages/models" },
+    { "path": "packages/qr" },
     { "path": "packages/tools" },
     { "path": "packages/mcp" },
     { "path": "packages/browser" },

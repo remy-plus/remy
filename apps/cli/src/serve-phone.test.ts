@@ -7,14 +7,14 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRuntime, DEFAULT_BUDGET, ToolRegistry } from '@remy/core';
 import { ScriptedModelClient } from '@remy/models';
+import { encodeQr, renderQr } from '@remy/qr';
 import { MemoryEventStore } from '@remy/store';
 import { finish } from '@remy/tools';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type CliDeps, cli } from './cli.ts';
-import { encodeQr, renderQr } from './qr.ts';
 import { listenServe, type ServeListening } from './serve.ts';
 import { phoneUrls } from './serve-bind.ts';
-import { NETWORK_WARNING, phoneSignInLines, qrLines } from './serve-phone.ts';
+import { NETWORK_WARNING, phonePageUrl, phoneSignInLines, qrLines } from './serve-phone.ts';
 import {
   createSignInCodes,
   SIGN_IN_CODE_TTL_MS,
@@ -197,6 +197,27 @@ describe('phoneSignInLines', () => {
     // Version 4 is 33 modules: small enough that the doubled form still fits a normal terminal.
     expect(link.length).toBeLessThanOrEqual(62);
     expect(encodeQr(link).version).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('phonePageUrl', () => {
+  it('points at the page on this computer, with the link to draw after the #', () => {
+    const page = new URL(
+      phonePageUrl('http://127.0.0.1:7790', 'http://10.0.0.57:7790/#/s/abc', 1_700_000_000_000),
+    );
+    expect(page.origin).toBe('http://127.0.0.1:7790');
+    expect(page.pathname).toBe('/');
+    expect(page.search).toBe(''); // nothing before the #, so the server is never told the code
+    const params = new URLSearchParams(page.hash.slice(page.hash.indexOf('?') + 1));
+    expect(page.hash.startsWith('#/phone?')).toBe(true);
+    expect(params.get('to')).toBe('http://10.0.0.57:7790/#/s/abc');
+    expect(params.get('until')).toBe('1700000000000');
+  });
+
+  it('does not double a slash on the origin', () => {
+    expect(phonePageUrl('http://127.0.0.1:7790/', 'http://x/#/s/a', 1)).toContain(
+      'http://127.0.0.1:7790/#/phone?',
+    );
   });
 });
 
@@ -410,6 +431,8 @@ describe('remy serve on every interface', () => {
       store: new MemoryEventStore(),
       model: new ScriptedModelClient([]),
       serveStop,
+      // A test must never open a real browser window; the ones that care pass their own.
+      openUrl: async () => false,
       ...extra,
     };
     const running = cli(['serve', '--host', '0.0.0.0', '--port', '0'], deps);
@@ -448,19 +471,39 @@ describe('remy serve on every interface', () => {
   });
 
   it.skipIf(!lanAddress)(
-    'prints a QR code and a one-time link for the LAN address on a terminal; the phone signs in from that address',
+    'opens a page with the code on a terminal; the phone signs in from that address',
     async () => {
-      const { o, port, stop } = await boot({ isTTY: true }, remote);
+      const opened: string[] = [];
+      const { o, port, stop } = await boot(
+        {
+          isTTY: true,
+          openUrl: async (url) => {
+            opened.push(url);
+            return true;
+          },
+        },
+        remote,
+      );
       const out = plain(o.out);
       expect(out).toContain(`On this network, open http://${lanAddress}:${port}`);
-      expect(out).toContain('scan this with its camera');
-      expect(out).toContain(NETWORK_WARNING);
+      expect(out).toContain('a page just opened with a code to scan');
+      // The code is drawn by the browser now, so the terminal does not draw one.
+      expect(o.out).not.toContain('█');
+      expect(opened).toHaveLength(1);
+      const page = new URL(opened[0] as string);
+      expect(page.origin).toBe(`http://127.0.0.1:${port}`);
+      expect(page.hash.startsWith('#/phone?')).toBe(true);
+      const params = new URLSearchParams(page.hash.slice(page.hash.indexOf('?') + 1));
+      const to = params.get('to') as string;
       const link = new RegExp(
-        `Or open: http://${(lanAddress as string).replaceAll('.', '\\.')}:${port}/#/s/([A-Za-z0-9_-]+)`,
-      ).exec(out);
+        `^http://${(lanAddress as string).replaceAll('.', '\\.')}:${port}/#/s/([A-Za-z0-9_-]+)$`,
+      ).exec(to);
       const code = link?.[1] as string;
       expect(code).toBeTruthy();
-      expect(o.out).toContain('█'); // a drawn code, not only text
+      // The page says how long is left, so nobody holds a phone up at a code that quietly died.
+      const until = Number(params.get('until'));
+      expect(until - Date.now()).toBeGreaterThan(SIGN_IN_CODE_TTL_MS - 60_000);
+      expect(until - Date.now()).toBeLessThanOrEqual(SIGN_IN_CODE_TTL_MS);
       // From the LAN address, as the phone would: Host and Origin are the LAN address.
       const r = await fetch(`http://${lanAddress}:${port}/api/session/exchange`, {
         method: 'POST',
@@ -478,6 +521,30 @@ describe('remy serve on every interface', () => {
       for (const f of readdirSync(home))
         if (!f.endsWith('.db') && !f.includes('wal') && !f.includes('shm'))
           expect(readFileSync(join(home, f), 'utf8').includes(code), f).toBe(false);
+      await stop();
+    },
+    15_000,
+  );
+
+  it.skipIf(!lanAddress)(
+    'draws the code in the terminal when no browser opens, and says where the page is',
+    async () => {
+      const { o, port, stop } = await boot(
+        {
+          isTTY: true,
+          openUrl: async () => false,
+        },
+        remote,
+      );
+      const out = plain(o.out);
+      expect(out).toContain('open this page and scan the code: http://127.0.0.1:');
+      expect(out).toContain('scan this with its camera');
+      expect(out).toContain(NETWORK_WARNING);
+      expect(o.out).toContain('█'); // a drawn code, not only text
+      const link = new RegExp(
+        `Or open: http://${(lanAddress as string).replaceAll('.', '\\.')}:${port}/#/s/([A-Za-z0-9_-]+)`,
+      ).exec(out);
+      expect(link?.[1]).toBeTruthy();
       await stop();
     },
     15_000,

@@ -213,7 +213,7 @@ import { announceListening, linkLines, watchLinkRequests } from './serve-link.ts
 import { createLiveBus } from './serve-live.ts';
 import { createLocationMount } from './serve-location.ts';
 import { createModelSetupMount } from './serve-model-setup.ts';
-import { phoneSignInLines } from './serve-phone.ts';
+import { phonePageUrl, phoneSignInLines } from './serve-phone.ts';
 import { reviewRoutes } from './serve-review.ts';
 import { createSchedulesMount } from './serve-schedules.ts';
 import {
@@ -226,7 +226,13 @@ import {
   openWebPrefs,
   settingsRoutes,
 } from './serve-settings.ts';
-import { createSignInCodes, signInLink } from './serve-signin.ts';
+import {
+  createSignInCodes,
+  originAt,
+  SIGN_IN_CODE_TTL_MS,
+  signInLink,
+  signInLinkAt,
+} from './serve-signin.ts';
 import { createSkillsMount } from './serve-skills.ts';
 import {
   announceFirstRunToken,
@@ -2581,6 +2587,8 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
           for (const line of await linkLines(home, {
             color: level !== 'none',
             interfaces: networkInterfaces(),
+            // A browser can make the code fill the screen, so it is preferred over drawing one here.
+            openPage: (page) => (deps.openUrl ?? openInBrowser)(page),
             ...(flags.url && { url: flags.url }),
           }))
             out(line);
@@ -2896,9 +2904,30 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
         const networkUrls = phoneUrls(listening.host, listening.port, networkInterfaces());
         for (const url of reachableUrls(listening.host, listening.port, networkInterfaces()))
           out(`On this network, open ${url} on your phone or another computer.`);
-        // A QR code and a one-time link for each address a phone can reach. Terminal only: a log
+        // The code a phone scans is shown on a page in the browser, not drawn in the terminal: a
+        // browser can make it fill the screen, which is what a camera needs, and one click does it.
+        // Only where someone is watching, and only when the phone has an address to reach.
+        const phoneOrigin = networkUrls[0];
+        let shownOnPage = false;
+        if (phoneOrigin && (deps.isTTY || flags.open)) {
+          const code = signInCodes.mint({ keep: true });
+          // The page is opened on this computer, so it is reached at loopback; the code it draws
+          // points at the address the phone can reach.
+          const page = phonePageUrl(
+            originAt('127.0.0.1', listening.port),
+            signInLinkAt(phoneOrigin, code),
+            Date.now() + SIGN_IN_CODE_TTL_MS,
+          );
+          shownOnPage = await (deps.openUrl ?? openInBrowser)(page);
+          out(
+            shownOnPage
+              ? 'To sign in on your phone, a page just opened with a code to scan. It works once, for 10 minutes.'
+              : `To sign in on your phone, open this page and scan the code: ${page}`,
+          );
+        }
+        // No browser to open: draw the code in the terminal instead. Terminal only, because a log
         // that is kept must never hold a code.
-        if (deps.isTTY)
+        if (!shownOnPage && deps.isTTY)
           for (const line of phoneSignInLines(networkUrls, signInCodes, {
             color: level !== 'none',
           }))

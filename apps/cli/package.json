@@ -41,6 +41,7 @@
     "@remy/evals": "workspace:*",
     "@remy/mcp": "workspace:*",
     "@remy/models": "workspace:*",
+    "@remy/qr": "workspace:*",
     "@remy/store": "workspace:*",
     "@remy/tools": "workspace:*",
     "@types/react": "^19.3.0",

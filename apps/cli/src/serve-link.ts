@@ -18,8 +18,14 @@ import {
 import { join } from 'node:path';
 import { z } from 'zod';
 import { phoneUrls } from './serve-bind.ts';
-import { NETWORK_WARNING, phoneBlock } from './serve-phone.ts';
-import { newSignInCode, type SignInCodes, signInLinkAt } from './serve-signin.ts';
+import { NETWORK_WARNING, phoneBlock, phonePageUrl } from './serve-phone.ts';
+import {
+  newSignInCode,
+  originAt,
+  SIGN_IN_CODE_TTL_MS,
+  type SignInCodes,
+  signInLinkAt,
+} from './serve-signin.ts';
 import { sha256Hex } from './webhook-token.ts';
 
 export const LINK_REQUEST_FILE = 'serve-link-request.json';
@@ -245,6 +251,11 @@ export async function linkLines(
     url?: string;
     color: boolean;
     interfaces: Parameters<typeof phoneUrls>[2];
+    /**
+     * Opens the page that draws the code, and answers whether a browser took it. A browser can make
+     * the code fill the screen, which a terminal cannot, so the page is preferred where there is one.
+     */
+    openPage?: (page: string) => Promise<boolean>;
   },
 ): Promise<string[]> {
   const listening = readListening(home, opts.isAlive);
@@ -259,15 +270,30 @@ export async function linkLines(
     ];
   const codes = await requestCodes(home, origins.length, opts);
   const lines: string[] = [];
-  origins.forEach((origin, i) => {
+  const pageOrigin = originAt(
+    ['0.0.0.0', '::'].includes(listening.host) ? '127.0.0.1' : listening.host,
+    listening.port,
+  );
+  for (const [i, origin] of origins.entries()) {
     const code = codes[i] as string;
+    const link = signInLinkAt(origin, code);
+    if (opts.openPage) {
+      const page = phonePageUrl(pageOrigin, link, Date.now() + SIGN_IN_CODE_TTL_MS);
+      if (await opts.openPage(page)) {
+        lines.push(
+          'A page just opened with a code to scan. It works once, for 10 minutes.',
+          `If it did not open, go to ${page}`,
+        );
+        continue;
+      }
+    }
     if (local)
       lines.push(
         'Open this link to sign in on this computer (it works once, for 10 minutes):',
-        signInLinkAt(origin, code),
+        link,
       );
     else lines.push(...phoneBlock(origin, code, opts.color));
-  });
+  }
   if (!local) lines.push('', NETWORK_WARNING);
   return lines;
 }
