@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { launchAgentPlist } from './daemon.ts';
 import {
+  backgroundItemFrom,
   installerFor,
   type RunResult,
   type ServiceContext,
   schtasksCreateArgs,
+  switchedOffMessage,
   systemdUnit,
   taskCommand,
   windowsArg,
@@ -55,6 +57,7 @@ describe('launchd installer', () => {
     expect(f.commands).toEqual([
       ['launchctl', 'unload', plistPath],
       ['launchctl', 'load', '-w', plistPath],
+      ['sfltool', 'dumpbtm'],
     ]);
   });
 
@@ -81,6 +84,91 @@ describe('launchd installer', () => {
       on: false,
       message: 'The daemon is off. Turn it on with remy daemon install.',
     });
+  });
+});
+
+// One record as `sfltool dumpbtm` prints it, which is what the parser has to read.
+const record = (disposition: string, parent?: string) =>
+  [
+    '  #61:',
+    '                 UUID: 55A1EE69-8523-42D6-9A44-B463D1550CA2',
+    '                 Name: Remy',
+    '                 Type: legacy agent (0x10008)',
+    '                Flags: [ legacy ] (0x1)',
+    `          Disposition: [${disposition}] (0x3)`,
+    '           Identifier: 8.plus.remy.daemon',
+    '                  URL: /Users/501/Library/LaunchAgents/plus.remy.daemon.plist',
+    ...(parent ? [`    Parent Identifier: ${parent}`] : []),
+    '',
+  ].join('\n');
+
+describe('the Allow in the Background switch', () => {
+  it('reads the switch and the row it sits under', () => {
+    expect(
+      backgroundItemFrom(
+        record('enabled, allowed, not notified', 'Node.js Foundation'),
+        'plus.remy.daemon',
+      ),
+    ).toEqual({
+      enabled: true,
+      parent: 'Node.js Foundation',
+    });
+  });
+
+  it('reads it as off when macOS says disabled', () => {
+    expect(
+      backgroundItemFrom(
+        record('disabled, allowed, not notified', 'Node.js Foundation'),
+        'plus.remy.daemon',
+      ),
+    ).toEqual({ enabled: false, parent: 'Node.js Foundation' });
+  });
+
+  it('says nothing when the dump does not mention the item', () => {
+    expect(
+      backgroundItemFrom(record('enabled, allowed', 'Node.js Foundation'), 'plus.other'),
+    ).toBeUndefined();
+    expect(backgroundItemFrom('', 'plus.remy.daemon')).toBeUndefined();
+    expect(backgroundItemFrom('not a dump at all', 'plus.remy.daemon')).toBeUndefined();
+  });
+
+  it('names the row to switch on, and does not invent one it was not given', () => {
+    expect(switchedOffMessage({ enabled: false, parent: 'Node.js Foundation' })).toContain(
+      'Node.js Foundation is switched off',
+    );
+    expect(switchedOffMessage({ enabled: false })).toContain('it is switched off');
+    expect(switchedOffMessage({ enabled: false })).toContain('Login Items & Extensions');
+  });
+
+  it('warns at install time when macOS will not start it at login', () => {
+    const f = fake({
+      fail: (cmd) =>
+        cmd === 'sfltool'
+          ? { status: 0, stdout: record('disabled, allowed, not notified', 'Node.js Foundation') }
+          : undefined,
+    });
+    const said = installerFor('darwin', f.ctx)?.install();
+    expect(said).toContain('macOS will not start it at login');
+    expect(said).toContain('Node.js Foundation');
+    // The daemon really is running: this is a warning, not a failure.
+    expect(f.written['/Users/a/Library/LaunchAgents/plus.remy.daemon.plist']).toBeTruthy();
+  });
+
+  it('keeps the plain promise when the switch is on, or cannot be read', () => {
+    const on = fake({
+      fail: (cmd) =>
+        cmd === 'sfltool'
+          ? { status: 0, stdout: record('enabled, allowed', 'Node.js Foundation') }
+          : undefined,
+    });
+    expect(installerFor('darwin', on.ctx)?.install()).toBe(
+      'The daemon is on and starts when you log in.',
+    );
+    // An older macOS without sfltool, or one that words the dump differently: say the plain thing.
+    const unknown = fake({ fail: (cmd) => (cmd === 'sfltool' ? { status: null } : undefined) });
+    expect(installerFor('darwin', unknown.ctx)?.install()).toBe(
+      'The daemon is on and starts when you log in.',
+    );
   });
 });
 
