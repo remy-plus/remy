@@ -72,7 +72,11 @@ describe('package boundaries', () => {
         for (const dep of remyDeps(pkg)) expect(allowed, `${dir} -> ${dep}`).toContain(dep);
       });
 
-      it('tsconfig references match its @remy dependencies', () => {
+      // The web app is not part of the `tsc -b` graph: it reads workspace packages from their
+      // source through `customConditions`, so a project reference would only demand a `dist` build
+      // that nothing else needs, and a clean checkout would fail before that build ever ran. Its
+      // declared dependencies are still checked above, and its imports below.
+      it.skipIf(dir === 'apps/web')('tsconfig references match its @remy dependencies', () => {
         const tsconfig = readJson<{ references?: { path: string }[] }>(`${dir}/tsconfig.json`);
         const refs = (tsconfig.references ?? []).map((r) => r.path.split('/').pop()).sort();
         expect(refs).toEqual(remyDeps(pkg));
