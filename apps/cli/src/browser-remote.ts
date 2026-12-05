@@ -16,6 +16,122 @@ const SERVICES = {
   browserbase: { label: 'Browserbase', env: 'BROWSERBASE_API_KEY' },
 } as const;
 
+/**
+ * IPv4 and IPv6 ranges that must never be reached from a page sub-request: loopback, the
+ * private blocks, link-local (cloud metadata lives here), carrier NAT, multicast and reserved.
+ */
+const PRIVATE_V4: [string, number][] = [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
+  ['224.0.0.0', 4],
+  ['240.0.0.0', 4],
+];
+
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+function ipv4ToNumber(ip: string): number | undefined {
+  const m = IPV4.exec(ip);
+  if (!m) return undefined;
+  let n = 0;
+  for (let i = 1; i <= 4; i++) {
+    const part = Number(m[i]);
+    if (part > 255) return undefined;
+    n = n * 256 + part;
+  }
+  return n;
+}
+
+function isPrivateV4(ip: string): boolean {
+  const n = ipv4ToNumber(ip);
+  if (n === undefined) return false;
+  return PRIVATE_V4.some(([base, bits]) => {
+    const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+    return (n & mask) >>> 0 === (ipv4ToNumber(base)! & mask) >>> 0;
+  });
+}
+
+/** True for loopback, private, link-local and other addresses a page must not reach. */
+export function isPrivateAddress(host: string): boolean {
+  let h = host.trim().toLowerCase();
+  if (h.startsWith('[') && h.endsWith(']')) h = h.slice(1, -1);
+  if (h.endsWith('.')) h = h.slice(0, -1);
+  if (!h) return true;
+
+  if (h === 'localhost' || h.endsWith('.localhost')) return true;
+  if (h === 'local' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+
+  if (IPV4.test(h)) return isPrivateV4(h);
+
+  // IPv4-mapped IPv6 (::ffff:127.0.0.1) and the compressed form (::ffff:7f00:1).
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(h);
+  if (mapped) return isPrivateV4(mapped[1]);
+  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(h);
+  if (mappedHex) {
+    const hi = Number.parseInt(mappedHex[1], 16);
+    const lo = Number.parseInt(mappedHex[2], 16);
+    const ip = `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+    return isPrivateV4(ip);
+  }
+
+  if (h === '::' || h === '::1') return true;
+  // fc00::/7 (unique local) and fe80::/10 (link-local).
+  if (/^f[cd][0-9a-f]{0,2}:/.test(h) || /^fe[89ab][0-9a-f]?:/.test(h)) return true;
+  // Multicast and the all-zeros/unspecified forms written out.
+  if (/^ff[0-9a-f]{0,2}:/.test(h)) return true;
+
+  return false;
+}
+
+export interface PrivateGuardOptions {
+  /** REMY_BROWSER_LOCAL=on lets local addresses through, as it does for Remy's own browser. */
+  allowLocal?: boolean;
+}
+
+/**
+ * Wraps a fetch so every page sub-request is checked first: a private, loopback or
+ * link-local address is refused unless local browsing was turned on with
+ * REMY_BROWSER_LOCAL. Keeps cloud browsers from being used as a way into the machine
+ * or the local network.
+ */
+export function guardPrivateFetch(inner: FetchLike, opts: PrivateGuardOptions = {}): FetchLike {
+  return (async (input: Parameters<FetchLike>[0], init?: Parameters<FetchLike>[1]) => {
+    if (opts.allowLocal) return inner(input, init);
+    const url =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : (input as { url?: string }).url;
+    let host: string | undefined;
+    if (url) {
+      try {
+        host = new URL(url).hostname;
+      } catch {
+        host = undefined;
+      }
+    }
+    if (host && isPrivateAddress(host))
+      throw new Error(
+        `Remy blocked a request to a private address (${host}). Set REMY_BROWSER_LOCAL=on to allow local addresses.`,
+      );
+    return inner(input, init);
+  }) as FetchLike;
+}
+
+function localBrowserAllowed(env: Record<string, string | undefined>): boolean {
+  return (env.REMY_BROWSER_LOCAL ?? '').trim().toLowerCase() === 'on';
+}
+
 export type RemoteChoice =
   | { kind: 'local' }
   | { kind: 'remote'; provider: RemoteSessionProvider; secrets: string[] }
@@ -44,10 +160,12 @@ export function resolveRemoteBrowser(
       kind: 'error',
       message: `REMY_BROWSER=${want} needs a key. Set ${svc.env} (or save it in the Keychain: security add-generic-password -s remy -a ${want} -w), or unset REMY_BROWSER to use the browser on this computer.`,
     };
+  const inner: FetchLike = fetch ?? (globalThis.fetch as unknown as FetchLike);
+  const safeFetch = guardPrivateFetch(inner, { allowLocal: localBrowserAllowed(env) });
   if (want === 'steel')
     return {
       kind: 'remote',
-      provider: createSteelProvider({ apiKey, ...(fetch && { fetch }) }),
+      provider: createSteelProvider({ apiKey, fetch: safeFetch }),
       secrets: [apiKey],
     };
   const projectId = readKey('BROWSERBASE_PROJECT_ID', 'browserbase-project');
@@ -59,7 +177,7 @@ export function resolveRemoteBrowser(
     };
   return {
     kind: 'remote',
-    provider: createBrowserbaseProvider({ apiKey, projectId, ...(fetch && { fetch }) }),
+    provider: createBrowserbaseProvider({ apiKey, projectId, fetch: safeFetch }),
     secrets: [apiKey, projectId],
   };
 }
