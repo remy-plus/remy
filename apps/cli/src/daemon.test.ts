@@ -2,7 +2,14 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { launchAgentPlist, tick } from './daemon.ts';
+import {
+  LAUNCH_LABEL,
+  WINDOWS_TASK,
+  launchAgentPlist,
+  systemdUnit,
+  tick,
+  windowsTaskCommand,
+} from './daemon.ts';
 import { openSchedules } from './schedule-store.ts';
 
 const open = () => openSchedules(mkdtempSync(join(tmpdir(), 'remy-daemon-')));
@@ -165,5 +172,57 @@ describe('launchAgentPlist', () => {
     expect(launchAgentPlist({ execPath: 'a&b', execArgv: [], script: '' }, 'l')).toContain(
       'a&amp;b',
     );
+  });
+});
+
+describe('systemdUnit', () => {
+  const unit = systemdUnit(
+    { execPath: '/usr/bin/node', execArgv: [], script: '/x/remy.js' },
+    '/opt/bin',
+  );
+
+  it('starts the daemon and keeps it running', () => {
+    expect(unit).toContain('ExecStart=/usr/bin/node /x/remy.js daemon run');
+    expect(unit).toContain('Restart=on-failure');
+  });
+
+  it('is enabled for the user at login', () => {
+    expect(unit).toContain('WantedBy=default.target');
+  });
+
+  it('passes on PATH, since a user service starts with almost none', () => {
+    expect(unit).toContain('Environment=PATH=/opt/bin');
+  });
+
+  it('quotes a path with a space', () => {
+    expect(systemdUnit({ execPath: '/opt/my node/bin/node', execArgv: [], script: '' })).toContain(
+      'ExecStart="/opt/my node/bin/node"',
+    );
+  });
+});
+
+describe('windowsTaskCommand', () => {
+  const entry = { execPath: 'C:\\node\\node.exe', execArgv: [], script: 'C:\\remy\\remy.js' };
+  const command = windowsTaskCommand(entry);
+
+  it('creates a task at logon with limited rights', () => {
+    expect(command).toContain('/SC ONLOGON');
+    expect(command).toContain(`/TN ${WINDOWS_TASK}`);
+    expect(command).toContain('/RL LIMITED');
+    expect(command).toContain('/F');
+  });
+
+  it('runs the daemon in the foreground', () => {
+    expect(command).toContain('C:\\node\\node.exe C:\\remy\\remy.js daemon run');
+  });
+
+  it('refuses a path too long to fit in a task', () => {
+    expect(() =>
+      windowsTaskCommand({ execPath: 'C:\\node\\node.exe', execArgv: [], script: `C:\\${'x'.repeat(300)}` }),
+    ).toThrow(/too long/);
+  });
+
+  it('keeps the macOS label apart from the Windows task', () => {
+    expect(WINDOWS_TASK).not.toBe(LAUNCH_LABEL);
   });
 });

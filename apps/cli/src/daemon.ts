@@ -19,6 +19,11 @@ function lastChange(path: string): number | undefined {
 
 export const TICK_MS = 30_000;
 export const LAUNCH_LABEL = 'plus.remy.daemon';
+export const SYSTEMD_UNIT = 'remy.service';
+export const WINDOWS_TASK = 'RemyDaemon';
+
+/** Windows allows at most this many characters for a task's command. */
+export const WINDOWS_MAX_COMMAND = 261;
 
 export async function tick(
   store: ScheduleStore,
@@ -56,6 +61,57 @@ export async function tick(
 
 const xml = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+/** The program and arguments that start the daemon, in order. */
+const daemonCommand = (entry: EntryPoint): string[] => [
+  entry.execPath,
+  ...entry.execArgv,
+  entry.script,
+  'daemon',
+  'run',
+];
+
+/** Quote one argument for systemd when it holds whitespace or quotes. */
+const systemdArg = (s: string) => (/[\s"]/.test(s) ? `"${s.replaceAll('"', '\\"')}"` : s);
+
+/** A systemd user unit: starts the daemon at login and restarts it if it stops. */
+export function systemdUnit(entry: EntryPoint, path = ''): string {
+  const exec = daemonCommand(entry).map(systemdArg).join(' ');
+  const env = path ? `Environment=PATH=${path}\n` : '';
+  return `[Unit]
+Description=Remy scheduled tasks
+
+[Service]
+Type=simple
+${env}ExecStart=${exec}
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+`;
+}
+
+/** Quote one argument for the Windows command line when it holds whitespace. */
+const windowsArg = (s: string) => (/\s/.test(s) ? `"${s}"` : s);
+
+/**
+ * The schtasks command that creates a limited Scheduled Task at logon. A very long install
+ * path cannot fit in a task command, so it is refused instead of silently cut short.
+ */
+export function windowsTaskCommand(entry: EntryPoint): string {
+  const program = daemonCommand(entry).map(windowsArg).join(' ');
+  if (program.length > WINDOWS_MAX_COMMAND) {
+    throw new Error(
+      `the install path is too long for a Windows task (${program.length} of ${WINDOWS_MAX_COMMAND} characters)`,
+    );
+  }
+  return `schtasks /Create /SC ONLOGON /TN ${WINDOWS_TASK} /TR "${program}" /RL LIMITED /F`;
+}
+
+/** Older callers know the Linux unit as a service; keep one name for it. */
+export const systemdService = systemdUnit;
+/** Older callers know the Windows task by this name; keep one name for it. */
+export const scheduledTaskCommand = windowsTaskCommand;
 
 /** A macOS LaunchAgent: starts the daemon at login and brings it back if it stops. */
 export function launchAgentPlist(entry: EntryPoint, logFile: string, path = ''): string {
