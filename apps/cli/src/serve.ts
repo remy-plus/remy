@@ -204,7 +204,24 @@ export interface ServeListening {
   server: Server;
   port: number;
   host: string;
+  /** Addresses a phone on the same network can open, in the order the machine lists them. */
+  phoneUrls: string[];
   close(): Promise<void>;
+}
+
+/**
+ * The addresses to show a person on a phone. Loopback names are dropped, because they only work
+ * on this machine; IPv6 literals are already bracketed by `ownHosts`.
+ */
+export function phoneUrls(
+  bindHost: string,
+  port: number,
+  interfaces: InterfaceMap,
+  hostname: string,
+): string[] {
+  return ownHosts(bindHost, interfaces, hostname)
+    .filter((h) => !LOOPBACK_NAMES.has(h))
+    .map((h) => `http://${h}:${port}`);
 }
 
 const send = (
@@ -796,10 +813,14 @@ export async function listenServe(deps: ServeDeps, bind: ServeBind): Promise<Ser
     .catch((e) =>
       deps.log(`serve could not resume tasks: ${e instanceof Error ? e.message : String(e)}`),
     );
+  const port = (server.address() as AddressInfo).port;
+  const phone = phoneUrls(bind.host, port, networkInterfaces(), osHostname());
+  if (phone.length) deps.log(`serve on your phone: ${phone.join(', ')}`);
   return {
     server,
-    port: (server.address() as AddressInfo).port,
+    port,
     host: bind.host,
+    phoneUrls: phone,
     close: () =>
       new Promise<void>((done) => {
         serve.stop();

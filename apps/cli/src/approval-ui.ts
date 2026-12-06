@@ -16,6 +16,8 @@ export function ApprovalCard(p: {
   noting: boolean;
   /** Columns to the left of the card; the classic screen indents it, the full one does not. */
   indent?: number;
+  /** Where this card can also be answered, for a phone or another browser. */
+  phoneUrl?: string;
 }): ReactElement {
   const { view, theme } = p;
   const { pad } = theme.space;
@@ -75,6 +77,9 @@ export function ApprovalCard(p: {
         { wrap: 'truncate-end', ...muted },
         fit(`Approval covers exactly this call (${view.shortHash}).`),
       ),
+      p.phoneUrl && !p.noting
+        ? h(Text, { wrap: 'truncate-end', ...muted }, fit(`Answer from your phone: ${p.phoneUrl}`))
+        : null,
       view.always && !p.noting
         ? h(
             Text,
