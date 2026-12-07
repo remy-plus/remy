@@ -25,7 +25,12 @@ afterEach(async () => {
 });
 
 async function start(
-  o: { test?: (id: string) => Promise<{ title: string }[]>; clock?: { t: number } } = {},
+  o: {
+    test?: (id: string) => Promise<{ title: string }[]>;
+    clock?: { t: number };
+    saveKey?: (id: string, key: string) => void;
+    onKey?: (key: string) => void;
+  } = {},
 ) {
   const clock = o.clock ?? { t: 1000 };
   const kit = await startKit((home) => [
@@ -35,6 +40,8 @@ async function start(
       testSearch: o.test ?? (async () => [{ title: 'Node.js 24' }, { title: 'Releases' }]),
       redact: (t) => t.split(SECRET).join('[key]'),
       now: () => clock.t,
+      ...(o.saveKey && { saveKey: o.saveKey }),
+      ...(o.onKey && { onKey: o.onKey }),
     }),
   ]);
   kits.push(kit);
@@ -115,5 +122,56 @@ describe('/api/search', () => {
     expect(r.json.ok).toBe(false);
     expect(r.json.error).toBe('Exa rejected [key]');
     expect(r.text).not.toContain(SECRET);
+  });
+
+  it('saves a key once, as a secret, and never returns it', async () => {
+    const saved: [string, string][] = [];
+    const seen: string[] = [];
+    const kit = await start({
+      saveKey: (id, key) => void saved.push([id, key]),
+      onKey: (k) => void seen.push(k),
+    });
+    const key = 'exa-live-key-123456';
+    const r = await kit.api('/api/search/key', { method: 'POST', body: { id: 'exa', key } });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ saved: true });
+    expect(r.text).not.toContain(key);
+    expect(saved).toEqual([['exa', key]]);
+    // A key is made secret before anything checks it.
+    expect(seen).toEqual([key]);
+  });
+
+  it('refuses a short, spaced, unknown or unsaveable key', async () => {
+    const kit = await start({ saveKey: () => {} });
+    for (const body of [
+      { id: 'exa', key: 'short' },
+      { id: 'exa', key: 'has a space in it' },
+      { id: 'nope', key: 'exa-live-key-123456' },
+      { id: 'searxng', key: 'exa-live-key-123456' },
+      { id: 'exa', key: 'exa-live-key-123456', extra: 1 },
+    ])
+      expect((await kit.api('/api/search/key', { method: 'POST', body })).status).toBe(400);
+
+    const failing = await start({
+      saveKey: () => {
+        throw new Error(`The Keychain refused ${SECRET}`);
+      },
+    });
+    const r = await failing.api('/api/search/key', {
+      method: 'POST',
+      body: { id: 'exa', key: SECRET },
+    });
+    expect(r.status).toBe(400);
+    expect(r.json.error).toBe('The Keychain refused [key]');
+  });
+
+  it('says keys are saved in the terminal when the host cannot save one', async () => {
+    const kit = await start();
+    const r = await kit.api('/api/search/key', {
+      method: 'POST',
+      body: { id: 'exa', key: 'exa-live-key-123456' },
+    });
+    expect(r.status).toBe(400);
+    expect(r.json.error).toContain('terminal');
   });
 });

@@ -650,13 +650,19 @@ export function createMockApi(): RemyApi {
     { tool: 'mcp:notes/create' },
   ];
   let mockLocation: LocationState = { place: null, setAt: null, declined: false };
+  // Keys saved in this mock only: the module's list stays as it was, so one test cannot leak
+  // a key into the next.
+  const savedKeys = new Set<string>();
+  const searchList = (): SearchService[] =>
+    MOCK_SEARCH.map((s) => (savedKeys.has(s.id) ? { ...s, key: 'keychain' as const } : s));
   const searchView = (): SearchStatus => {
-    const want = MOCK_SEARCH.find((s) => s.id === searchPrefer && s.key !== 'none');
-    const first = MOCK_SEARCH.find((s) => s.kind === 'search' && s.key !== 'none');
+    const list = searchList();
+    const want = list.find((s) => s.id === searchPrefer && s.key !== 'none');
+    const first = list.find((s) => s.kind === 'search' && s.key !== 'none');
     return {
       chosen: (want ?? first)?.id ?? null,
-      order: MOCK_SEARCH.filter((s) => s.kind === 'search' && s.key !== 'none').map((s) => s.id),
-      services: MOCK_SEARCH,
+      order: list.filter((s) => s.kind === 'search' && s.key !== 'none').map((s) => s.id),
+      services: list,
       override: null,
       prefer: searchPrefer,
     };
@@ -854,6 +860,11 @@ export function createMockApi(): RemyApi {
           'Node.js 22 enters maintenance',
         ],
       };
+    },
+    async saveSearchKey(id) {
+      if (!MOCK_SEARCH.some((x) => x.id === id))
+        throw new ApiError(400, 'That is not a service Remy can keep a key for.');
+      savedKeys.add(id);
     },
     async settings() {
       return { ...SETTINGS, notes, workspace };

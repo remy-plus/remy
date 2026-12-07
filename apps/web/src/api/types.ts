@@ -429,6 +429,8 @@ export interface RemyApi {
   setSearchPrefer?(prefer: string): Promise<SearchStatus>;
   /** Runs one real search through a service that has a key. */
   testSearchService?(id: string): Promise<SearchTestResult>;
+  /** Saves a key for a search service where the terminal's `remy search key` would. Never read back. */
+  saveSearchKey?(id: string, key: string): Promise<void>;
   health(): Promise<Health>;
   /** Resolves when `token` is accepted; rejects with a message safe to show. Does not store the token. */
   testToken(token: string): Promise<{ running: number }>;

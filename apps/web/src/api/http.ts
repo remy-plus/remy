@@ -302,6 +302,9 @@ export function createHttpApi(opts: {
       json<SearchStatus>('/api/search', { method: 'PUT', body: JSON.stringify({ prefer }) }),
     testSearchService: (id) =>
       json<SearchTestResult>('/api/search/test', { method: 'POST', body: JSON.stringify({ id }) }),
+    async saveSearchKey(id, key) {
+      await call('/api/search/key', { method: 'POST', body: JSON.stringify({ id, key }) });
+    },
     health: () => json<Health>('/api/health'),
     browserState: () => json<BrowserState>('/api/browser/state'),
     async browserFrame() {

@@ -10,13 +10,13 @@ import {
 } from '../../api/index.tsx';
 import { CopyCommand } from '../../components/CopyCommand.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
-import { buttonQuiet } from '../../components/ui.ts';
+import { buttonQuiet, field } from '../../components/ui.ts';
 import { describeError } from '../../lib/errors.ts';
 import { Unavailable } from '../connect/ui.tsx';
 import { Row } from './controls.tsx';
 
 export const SEARCH_TRUST =
-  "Keys go into this computer's Keychain from the terminal. They never pass through the browser.";
+  "A key you add here goes straight into this computer's Keychain and is never shown again. Remy keeps no copy in the browser.";
 
 const KEY_WORDS: Record<SearchService['key'], string> = {
   keychain: "Key in this Mac's Keychain",
@@ -96,20 +96,41 @@ function TestLine({
 function ServiceRow({
   svc,
   canTest,
+  canSave,
   busy,
   result,
   failure,
   onTest,
+  onSave,
 }: {
   svc: SearchService;
   canTest: boolean;
+  /** The server takes a key here (it goes into the Keychain, never back out). */
+  canSave: boolean;
   busy: boolean;
   result?: SearchTestResult | undefined;
   failure?: string | undefined;
   onTest: () => void;
+  onSave: (key: string) => Promise<void>;
 }) {
   const has = svc.key !== 'none';
   const command = `remy search key ${svc.id}`;
+  const uid = useId();
+  const [key, setKey] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
+  const save = async () => {
+    setSaving(true);
+    setProblem('');
+    try {
+      await onSave(key.trim());
+      setKey('');
+    } catch (e) {
+      setProblem(describeError(e, 'The key was not saved. Try again.'));
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <li className="list-none border-b border-edge py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -131,20 +152,56 @@ function ServiceRow({
         )}
       </div>
       {!has && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px] text-muted">
+        <div className="mt-3 text-[13px] text-muted">
           {svc.id === 'searxng' ? (
             <span>
               Set <code className="font-mono text-text">SEARXNG_URL</code> on the machine that runs
               Remy.
             </span>
           ) : (
-            <>
-              <span>
-                To add a key, run <code className="font-mono text-text">{command}</code> in the
-                terminal.
-              </span>
-              <CopyCommand command={command} title={`${svc.label} key`} />
-            </>
+            <div className="flex flex-wrap items-center gap-3">
+              <span>To add a key:</span>
+              {canSave ? (
+                <form
+                  className="flex flex-wrap items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void save();
+                  }}
+                >
+                  <label htmlFor={uid} className="sr-only">
+                    {svc.label} key
+                  </label>
+                  <input
+                    id={uid}
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className={`${field} w-full max-w-[300px]`}
+                    value={key}
+                    onChange={(e) => setKey(e.target.value)}
+                    placeholder={`${svc.label} key`}
+                  />
+                  <button
+                    type="submit"
+                    className={`${buttonQuiet} py-2.5`}
+                    disabled={saving || key.trim().length < 8}
+                  >
+                    {saving ? 'Saving' : 'Save the key'}
+                  </button>
+                </form>
+              ) : (
+                <span>
+                  run <code className="font-mono text-text">{command}</code> in the terminal.
+                </span>
+              )}
+              {!canSave && <CopyCommand command={command} title={`${svc.label} key`} />}
+            </div>
+          )}
+          {problem && (
+            <p role="alert" className="mt-2 mb-0 text-[13px] text-text">
+              {problem}
+            </p>
           )}
         </div>
       )}
@@ -323,10 +380,16 @@ export function SearchSection() {
                   key={s.id}
                   svc={s}
                   canTest={s.kind === 'search' && Boolean(api.testSearchService)}
+                  canSave={Boolean(api.saveSearchKey)}
                   busy={testing === s.id}
                   result={results[s.id]}
                   failure={failures[s.id]}
                   onTest={() => test(s)}
+                  onSave={async (key) => {
+                    if (!api.saveSearchKey) return;
+                    await api.saveSearchKey(s.id, key);
+                    reload();
+                  }}
                 />
               ))}
             </ul>

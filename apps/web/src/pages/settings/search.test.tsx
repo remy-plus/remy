@@ -40,6 +40,18 @@ describe('Search and browsing', () => {
     expect(radios[1]).toContain('Exa');
   });
 
+  it('saves a key typed here, and it is a password box that never shows it', async () => {
+    const base = createMockApi();
+    const saveSearchKey = vi.fn(base.saveSearchKey?.bind(base));
+    await open({ ...base, saveSearchKey });
+    const input = (await screen.findByLabelText('Tavily key')) as HTMLInputElement;
+    expect(input.type).toBe('password');
+    fireEvent.change(input, { target: { value: 'tavily-key-123456' } });
+    const form = input.closest('form') as HTMLElement;
+    fireEvent.click(within(form).getByRole('button', { name: 'Save the key' }));
+    await waitFor(() => expect(saveSearchKey).toHaveBeenCalledWith('tavily', 'tavily-key-123456'));
+  });
+
   it('saves a change of choice through the API', async () => {
     const base = createMockApi();
     const setSearchPrefer = vi.fn(base.setSearchPrefer?.bind(base));
@@ -71,11 +83,19 @@ describe('Search and browsing', () => {
     expect(await screen.findByText('Exa rejected the key.')).toBeTruthy();
   });
 
-  it('shows the command for a service with no key, and no Test button', async () => {
+  it('offers a key box for a service with no key, and no Test button', async () => {
     await open();
     const tavily = screen.getByRole('heading', { name: 'Tavily' }).closest('li') as HTMLElement;
-    expect(within(tavily).getByText('remy search key tavily')).toBeTruthy();
+    expect(within(tavily).getByLabelText('Tavily key')).toBeTruthy();
+    expect(within(tavily).queryByText('remy search key tavily')).toBeNull();
     expect(within(tavily).queryByRole('button', { name: /^Test/ })).toBeNull();
+  });
+
+  it('shows the terminal command when the server cannot save a key', async () => {
+    const { saveSearchKey: _s, ...rest } = createMockApi();
+    await open(rest);
+    const tavily = screen.getByRole('heading', { name: 'Tavily' }).closest('li') as HTMLElement;
+    expect(within(tavily).getByText('remy search key tavily')).toBeTruthy();
     expect(
       within(tavily).getByRole('button', { name: 'Copy the command to add Tavily key' }),
     ).toBeTruthy();

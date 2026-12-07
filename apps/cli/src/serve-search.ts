@@ -1,7 +1,8 @@
-// GET and PUT /api/search and POST /api/search/test: which service answers web search, a saved
-// preference, and one real test search. Keys stay on the machine: nothing here accepts, returns or
-// logs one. The service list comes from the injected `searchStatus`, so services added later (page
-// readers, remote browsers) show up without a change here.
+// GET and PUT /api/search, POST /api/search/test and POST /api/search/key: which service answers
+// web search, a saved preference, one real test search, and saving a key where the terminal does.
+// A key goes in once and is never returned or logged; the host saves it (Keychain on a Mac). The
+// service list comes from the injected `searchStatus`, so services added later (page readers,
+// remote browsers) show up without a change here.
 import { z } from 'zod';
 import { guard, HttpFail, jsonBody, type Mount, methodNotAllowed, ok } from './serve-mount.ts';
 import type { WebPrefsStore } from './serve-settings.ts';
@@ -32,6 +33,10 @@ export interface SearchDeps {
   testSearch: (id: string) => Promise<{ title: string }[]>;
   /** Removes any secret from an error before it is returned. */
   redact?: (text: string) => string;
+  /** Saves a key for a service (the terminal's `remy search key`), or throws a plain sentence. */
+  saveKey?: (id: string, key: string) => void;
+  /** Called with a key before it is checked, so it is a secret in every log line and error. */
+  onKey?: (key: string) => void;
   now?: () => number;
   /** Minimum gap between tests. */
   testGapMs?: number;
@@ -39,6 +44,19 @@ export interface SearchDeps {
 
 const prefer = z.object({ prefer: z.string().min(1).max(32) }).strict();
 const testBody = z.object({ id: z.string().min(1).max(32) }).strict();
+const keyBody = z
+  .object({
+    id: z.string().min(1).max(32),
+    key: z
+      .string()
+      .trim()
+      .min(8)
+      .max(500)
+      // A key is one line with no spaces; anything else is a paste mistake, and would end up
+      // in a shell command when it is saved.
+      .refine((k) => !/\s/.test(k), 'A key is one line with no spaces in it.'),
+  })
+  .strict();
 
 export const SEARCH_TEST_GAP_MS = 5000;
 export const MSG_TEST_TOO_SOON = 'One test at a time. Try again in a few seconds.';
@@ -71,6 +89,27 @@ export function createSearchMount(d: SearchDeps): Mount {
         return ok(await view());
       }
       return methodNotAllowed('GET', 'PUT');
+    }
+    if (parts.length === 2 && parts[1] === 'key') {
+      if (method !== 'POST') return methodNotAllowed('POST');
+      const b = await jsonBody(req, keyBody);
+      // From here on the key is a secret in every log line and error message.
+      d.onKey?.(b.key);
+      const svc = (await d.searchStatus()).services.find((s) => s.id === b.id);
+      if (!svc || svc.id === 'searxng')
+        throw new HttpFail(400, 'That is not a service Remy can keep a key for.');
+      if (!d.saveKey) throw new HttpFail(400, 'Keys are saved from the terminal on this machine.');
+      try {
+        d.saveKey(b.id, b.key);
+      } catch (e) {
+        throw new HttpFail(
+          400,
+          d.redact
+            ? d.redact(e instanceof Error ? e.message : 'The key was not saved.')
+            : 'The key was not saved.',
+        );
+      }
+      return ok({ saved: true });
     }
     if (parts.length === 2 && parts[1] === 'test') {
       if (method !== 'POST') return methodNotAllowed('POST');

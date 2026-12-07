@@ -144,7 +144,13 @@ const MAX_EPISODES = 300;
 
 import { createAwayPort } from './away.ts';
 import { capabilitiesBlock, onceCapabilities } from './capabilities.ts';
-import { type Credentials, keychainOff, openCredentials } from './credentials.ts';
+import {
+  type Credentials,
+  keychainOff,
+  keychainSet,
+  openCredentials,
+  realExec,
+} from './credentials.ts';
 import { TICK_MS, tick } from './daemon.ts';
 import { debugModel, openDebug } from './debug.ts';
 import { demoModel } from './demo.ts';
@@ -2795,6 +2801,20 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
               createSearchMount({
                 prefs: webPrefs,
                 redact,
+                // The key is a secret from the moment it arrives, even if it is never saved.
+                onKey: (k) => addSecret(`SEARCH_KEY_${setupKeys++}`, k),
+                // The same rule as `remy search key`: the Keychain on a Mac, the environment
+                // anywhere else. A key never comes back out.
+                saveKey: (id, key) => {
+                  if (process.platform !== 'darwin' || keychainOff(env))
+                    throw new Error(
+                      'The Keychain is not used here. Set the key in the environment instead.',
+                    );
+                  if (!keychainSet(realExec, id, key))
+                    throw new Error(
+                      'The Keychain would not take that key. Try again in the terminal, or set the environment variable.',
+                    );
+                },
                 searchStatus: async (): Promise<SearchStatusView> => {
                   const f = cfg();
                   const [keys, rd, bs] = await Promise.all([
