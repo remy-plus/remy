@@ -31,6 +31,7 @@ import type {
   SearchStatus,
   SearchTestResult,
   SettingsData,
+  SkillDetail,
   SkillItem,
   SkillsData,
   StreamEvent,
@@ -214,6 +215,9 @@ export function createHttpApi(opts: {
     removeMachine: (name) => send('DELETE', `/api/machines/${encodeURIComponent(name)}`),
     addMachine: (m) => post('/api/machines', machineBody(m)),
     skills: () => json<SkillsData>('/api/skills'),
+    skill: (name) => json<SkillDetail>(`/api/skills/${encodeURIComponent(name)}`),
+    updateSkill: (name, input) => send('PUT', `/api/skills/${encodeURIComponent(name)}`, input),
+    removeSkill: (name) => send('DELETE', `/api/skills/${encodeURIComponent(name)}`),
     setSkillEnabled: (name, enabled) =>
       post(`/api/skills/${encodeURIComponent(name)}/enabled`, { enabled }),
     searchSkillDirectory: (q, from) =>

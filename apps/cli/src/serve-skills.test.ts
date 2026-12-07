@@ -34,6 +34,8 @@ describe('skills routes', () => {
     for (const [method, path] of [
       ['GET', '/api/skills'],
       ['GET', '/api/skills/any'],
+      ['PUT', '/api/skills/any'],
+      ['DELETE', '/api/skills/any'],
       ['POST', '/api/skills/any/enabled'],
       ['POST', '/api/skills/any/run'],
     ] as const)
@@ -122,7 +124,43 @@ describe('skills routes', () => {
     expect((await kit.api('/api/skills/nope/enabled', { body: { enabled: true } })).status).toBe(
       404,
     );
-    expect((await kit.api('/api/skills/one', { method: 'DELETE' })).status).toBe(405);
+    expect((await kit.api('/api/skills/one', { method: 'PATCH' })).status).toBe(405);
+  });
+
+  it('rewrites one of yours and removes it, but never a built-in', async () => {
+    const { kit, put } = await start();
+    put(
+      join(kit.home, 'skills'),
+      'rename-receipts',
+      md('rename-receipts', 'Rename receipts', '1. Open.\n2. Rename.'),
+    );
+    expect(
+      (
+        await kit.api('/api/skills/rename-receipts', {
+          method: 'PUT',
+          body: { body: '1. Sort by date.\n2. Then rename.' },
+        })
+      ).status,
+    ).toBe(200);
+    const one = await kit.api('/api/skills/rename-receipts');
+    expect(one.json.body).toBe('1. Sort by date.\n2. Then rename.');
+    expect(one.json.steps[0].title).toContain('Sort by date');
+    expect(one.json.blurb).toBe('Rename receipts');
+
+    const builtin = (await kit.api('/api/skills')).json.skills.find(
+      (s: { source: string }) => s.source === 'builtin',
+    );
+    expect(
+      (await kit.api(`/api/skills/${builtin.name}`, { method: 'PUT', body: { body: 'x' } })).status,
+    ).toBe(400);
+    expect((await kit.api(`/api/skills/${builtin.name}`, { method: 'DELETE' })).status).toBe(404);
+
+    expect(
+      (await kit.api('/api/skills/rename-receipts', { method: 'PUT', body: { body: '  ' } }))
+        .status,
+    ).toBe(400);
+    expect((await kit.api('/api/skills/rename-receipts', { method: 'DELETE' })).status).toBe(200);
+    expect((await kit.api('/api/skills/rename-receipts')).status).toBe(404);
   });
 
   it('runs a skill as an ordinary task, and refuses one that is switched off', async () => {

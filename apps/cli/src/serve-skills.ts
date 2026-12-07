@@ -2,6 +2,8 @@
 //
 //   GET  /api/skills               every skill, with its steps, and { suggestion: null }
 //   GET  /api/skills/:name         one skill with its full text
+//   PUT  /api/skills/:name         {body, description?}  rewrite one of yours (never a built-in)
+//   DELETE /api/skills/:name       remove one of yours (never a built-in or a project's)
 //   POST /api/skills/:name/enabled {enabled}   switch it off or on for Remy (nothing is deleted)
 //   POST /api/skills/:name/run     start a task that uses the skill -> { taskId }
 //   GET  /api/skills/directory?q=&from=skills|bots   find skills on skills.sh or botdirectory.ai
@@ -34,7 +36,10 @@ import {
 } from './skills-directory.ts';
 
 export interface SkillsMountDeps {
-  skills: Pick<SkillStore, 'all' | 'disabled' | 'setEnabled' | 'web' | 'prepareWeb' | 'install'>;
+  skills: Pick<
+    SkillStore,
+    'all' | 'disabled' | 'setEnabled' | 'web' | 'prepareWeb' | 'install' | 'save' | 'remove'
+  >;
   /** For the two directories and GitHub; tests pass a fake. */
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
@@ -45,6 +50,12 @@ const installBody = z
 const DIRECTORY_TTL_MS = 60_000;
 
 const enabledBody = z.object({ enabled: z.boolean() }).strict();
+const updateBody = z
+  .object({
+    body: z.string().trim().min(1).max(20_000),
+    description: z.string().max(500).optional(),
+  })
+  .strict();
 const STEP_CHARS = 160;
 const STEPS_MAX = 30;
 
@@ -158,14 +169,36 @@ export function createSkillsMount(deps: SkillsMountDeps): Mount {
     }
     const id = idOf(name);
     if (parts.length === 2) {
-      if (method !== 'GET') return methodNotAllowed('GET');
-      const s = find(id);
-      return ok({
-        ...item(s, new Set(skills.disabled())),
-        body: s.body,
-        tools: s.tools,
-        connections: s.connections ?? [],
-      });
+      if (method === 'GET') {
+        const s = find(id);
+        return ok({
+          ...item(s, new Set(skills.disabled())),
+          body: s.body,
+          tools: s.tools,
+          connections: s.connections ?? [],
+        });
+      }
+      if (method === 'PUT') {
+        const s = find(id);
+        if (s.source === 'builtin')
+          throw new HttpFail(400, 'A built-in skill cannot be edited. Turn it off instead.');
+        if (s.source === 'project')
+          throw new HttpFail(400, "A skill from a project's folder is edited in its own file.");
+        const b = await jsonBody(req, updateBody);
+        skills.save({
+          name: s.name,
+          description: b.description ?? s.description,
+          body: b.body,
+          ...(s.learned && { learned: true }),
+        });
+        return ok();
+      }
+      if (method === 'DELETE') {
+        if (!skills.remove(id))
+          throw new HttpFail(404, 'There is no skill of yours with that name.');
+        return ok();
+      }
+      return methodNotAllowed('GET', 'PUT', 'DELETE');
     }
     if (action === 'enabled') {
       if (method !== 'POST') return methodNotAllowed('POST');

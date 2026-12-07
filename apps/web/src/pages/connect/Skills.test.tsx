@@ -115,11 +115,32 @@ describe('Skills', () => {
     ).toBeTruthy();
   });
 
-  it('is honest that steps are not edited here', async () => {
+  it('rewrites the steps of one of yours, and says so', async () => {
     open();
     await screen.findByRole('article', { name: 'monthly-report' });
-    expect(screen.queryByRole('button', { name: 'Edit steps' })).toBeNull();
-    expect(screen.getByText(/Editing them by hand is not available yet/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit the steps' }));
+    const box = await screen.findByLabelText('The steps, as text');
+    fireEvent.change(box, { target: { value: '1. Sort by date.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the steps' }));
+    expect(
+      await screen.findByText('monthly-report is updated. Remy follows the new steps.'),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('The steps, as text')).toBeNull();
+    expect(await screen.findByText('Sort by date.')).toBeTruthy();
+  });
+
+  it('removes a skill only after asking, and never offers it for a built-in', async () => {
+    open();
+    await screen.findByRole('article', { name: 'monthly-report' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove monthly-report' }));
+    expect(await screen.findByText('Remy will no longer follow these steps.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('monthly-report is gone.')).toBeTruthy();
+    // A built-in cannot be edited or removed here.
+    fireEvent.click(await screen.findByRole('button', { name: /^research/ }));
+    await screen.findByRole('article', { name: 'research' });
+    expect(screen.queryByRole('button', { name: 'Edit the steps' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
   });
 
   it('offers a way forward when no skill is saved yet', async () => {

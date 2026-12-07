@@ -465,6 +465,12 @@ export interface RemyApi {
   testMachine(input: MachineInput): Promise<MachineTest>;
   addMachine(input: MachineInput): Promise<void>;
   skills(): Promise<SkillsData>;
+  /** One skill, with its text. */
+  skill(name: string): Promise<SkillDetail>;
+  /** Rewrites the text of one of yours (a built-in cannot change). */
+  updateSkill(name: string, input: { body: string; description?: string }): Promise<void>;
+  /** Deletes one of yours. */
+  removeSkill(name: string): Promise<void>;
   setSkillEnabled(name: string, enabled: boolean): Promise<void>;
   runSkill(name: string): Promise<{ taskId: string }>;
   resolveSuggestion(accept: boolean): Promise<void>;
@@ -654,6 +660,12 @@ export interface DirectoryResult {
 export interface SkillsData {
   skills: SkillItem[];
   suggestion: { text: string } | null;
+}
+/** GET /api/skills/:name: one skill with the text that can be edited. */
+export interface SkillDetail extends SkillItem {
+  body: string;
+  tools: string[];
+  connections: string[];
 }
 
 // ---- Schedules ----

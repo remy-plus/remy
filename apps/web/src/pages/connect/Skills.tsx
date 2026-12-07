@@ -1,9 +1,20 @@
 import { useRef, useState } from 'react';
 import type { SkillItem } from '../../api/index.tsx';
 import { BrainTabs } from '../../components/BrainTabs.tsx';
+import { Confirm } from '../../components/Confirm.tsx';
 import { describeError } from '../../lib/errors.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
-import { Eyebrow, Loading, mono, Notice, primary, quiet, Unavailable, useLoad } from './ui.tsx';
+import {
+  Eyebrow,
+  field,
+  Loading,
+  mono,
+  Notice,
+  primary,
+  quiet,
+  Unavailable,
+  useLoad,
+} from './ui.tsx';
 
 const TAG: Record<SkillItem['source'], string> = {
   yours: 'Yours',
@@ -20,6 +31,10 @@ export function Skills() {
   const { api, data, setData, error, reload } = useLoad((a) => a.skills());
   const [name, setName] = useState<string | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  /** The skill being rewritten, with the text as loaded and as typed. */
+  const [editing, setEditing] = useState<{ name: string; body: string } | null>(null);
+  const [removing, setRemoving] = useState<SkillItem | null>(null);
+  const [busy, setBusy] = useState(false);
   const detail = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
   if (error) return <Unavailable message={error} onRetry={reload} />;
@@ -60,6 +75,42 @@ export function Skills() {
       });
     } catch (e) {
       fail(e, 'skill');
+    }
+  };
+  const edit = async (s: SkillItem) => {
+    try {
+      const d = await api.skill(s.name);
+      setEditing({ name: d.name, body: d.body });
+    } catch (e) {
+      fail(e, 'skill');
+    }
+  };
+  const saveEdit = async () => {
+    if (!editing) return;
+    setBusy(true);
+    try {
+      await api.updateSkill(editing.name, { body: editing.body });
+      setEditing(null);
+      await refresh();
+      setSaid({ where: 'skill', text: `${editing.name} is updated. Remy follows the new steps.` });
+    } catch (e) {
+      fail(e, 'skill');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async (s: SkillItem) => {
+    setBusy(true);
+    try {
+      await api.removeSkill(s.name);
+      setRemoving(null);
+      setName(null);
+      await refresh();
+      setSaid({ where: 'skill', text: `${s.name} is gone.` });
+    } catch (e) {
+      fail(e, 'skill');
+    } finally {
+      setBusy(false);
     }
   };
   const run = async (s: SkillItem) => {
@@ -204,12 +255,74 @@ export function Skills() {
               <button type="button" className={quiet} onClick={() => toggle(skill)}>
                 {skill.enabled ? 'Turn off' : 'Turn on'}
               </button>
+              {skill.source !== 'builtin' && (
+                <>
+                  <button
+                    type="button"
+                    className={quiet}
+                    disabled={busy}
+                    onClick={() => edit(skill)}
+                  >
+                    Edit the steps
+                  </button>
+                  <button
+                    type="button"
+                    className={quiet}
+                    disabled={busy}
+                    aria-label={`Remove ${skill.name}`}
+                    onClick={() => setRemoving(skill)}
+                  >
+                    Remove
+                  </button>
+                </>
+              )}
             </div>
-            <p className="mt-3 mb-0 max-w-[560px] text-[13px] leading-relaxed text-muted">
-              {skill.enabled
-                ? 'Steps come from your corrections. Editing them by hand is not available yet.'
-                : 'Turn it on to run it.'}
-            </p>
+            {editing?.name === skill.name ? (
+              <form
+                className="mt-5 max-w-[680px]"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void saveEdit();
+                }}
+              >
+                <label htmlFor="steps-edit" className="text-[15px] font-medium">
+                  The steps, as text
+                </label>
+                <p className="mt-1 mb-2 text-[13px] text-muted">
+                  One step a line. Remy reads them in order.
+                </p>
+                <textarea
+                  id="steps-edit"
+                  className={`${field} min-h-[220px] w-full font-mono text-[13px]`}
+                  value={editing.body}
+                  onChange={(e) => setEditing({ ...editing, body: e.target.value })}
+                />
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="submit" className={primary} disabled={busy || !editing.body.trim()}>
+                    {busy ? 'Saving' : 'Save the steps'}
+                  </button>
+                  <button type="button" className={quiet} onClick={() => setEditing(null)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <p className="mt-3 mb-0 max-w-[560px] text-[13px] leading-relaxed text-muted">
+                {skill.enabled
+                  ? 'Steps come from your corrections. Edit them or remove the skill any time.'
+                  : 'Turn it on to run it.'}
+              </p>
+            )}
+            <Confirm
+              open={removing !== null}
+              title={`Remove ${removing?.name ?? ''}?`}
+              confirmLabel="Remove"
+              cancelLabel="Keep it"
+              onConfirm={() => removing && remove(removing)}
+              onCancel={() => setRemoving(null)}
+            >
+              Remy will no longer follow these steps.
+            </Confirm>
             <div className="mt-3">
               <Notice>
                 {said?.where === 'skill' && said.text}{' '}

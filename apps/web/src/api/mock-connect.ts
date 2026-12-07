@@ -568,6 +568,9 @@ export function createConnectMock(): Pick<
   | 'addMachine'
   | 'removeMachine'
   | 'skills'
+  | 'skill'
+  | 'updateSkill'
+  | 'removeSkill'
   | 'setSkillEnabled'
   | 'runSkill'
   | 'resolveSuggestion'
@@ -680,6 +683,33 @@ export function createConnectMock(): Pick<
       });
     },
     skills: (): Promise<SkillsData> => wait({ skills: clone(skills), suggestion }),
+    async skill(name) {
+      const s = skills.find((x) => x.name === name);
+      if (!s) throw new ApiError(404, 'There is no such skill.');
+      return {
+        ...clone(s),
+        body: s.steps.map((st, i) => `${i + 1}. ${st.title}: ${st.detail}`).join('\n'),
+        tools: [],
+        connections: [],
+      };
+    },
+    async updateSkill(name, input) {
+      const s = skills.find((x) => x.name === name);
+      if (!s) throw new ApiError(404, 'There is no such skill.');
+      if (s.source === 'builtin')
+        throw new ApiError(400, 'A built-in skill cannot be edited. Turn it off instead.');
+      s.steps = input.body
+        .split('\n')
+        .map((l) => l.replace(/^\s*(?:\d+[.)]|[-*])\s*/, '').trim())
+        .filter(Boolean)
+        .map((title) => ({ title, detail: '' }));
+      if (input.description) s.blurb = input.description;
+    },
+    async removeSkill(name) {
+      const i = skills.findIndex((x) => x.name === name);
+      if (i < 0) throw new ApiError(404, 'There is no such skill.');
+      skills.splice(i, 1);
+    },
     async setSkillEnabled(name, enabled) {
       const s = skills.find((x) => x.name === name);
       if (s) s.enabled = enabled;
