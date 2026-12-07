@@ -2892,6 +2892,7 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
                 webhookPort: Number(env.REMY_WEBHOOK_PORT) || DEFAULT_WEBHOOK_PORT,
                 trust: trustNow,
                 maxCostUsd: () => taskConfig(file, model.id, home).budget.maxCostUsd,
+                currency: () => webPrefs.get().currency,
               }),
             ],
           },

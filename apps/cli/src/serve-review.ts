@@ -3,8 +3,9 @@
 // card text are untrusted words, already cut short and cleaned by collectReview; the screen shows
 // them as text.
 import { type EventStore, fold, MAX_WAITING_CARDS } from '@remy/core';
+import { clock } from './clock.ts';
 import { formatMoney } from './currency.ts';
-import { collectReview, parseSince, type ReviewItem } from './review.ts';
+import { collectReview, parseSince, type ReviewItem, spanSince } from './review.ts';
 import type { Schedule } from './schedule.ts';
 import type { ApiRoute } from './serve.ts';
 import { HttpError } from './serve.ts';
@@ -18,9 +19,6 @@ export interface ReviewRouteDeps {
   now?: () => Date;
 }
 
-const hhmm = (d: Date) =>
-  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const usd = formatMoney;
 const KIND: Record<string, string> = {
@@ -84,7 +82,7 @@ export async function buildReview(d: ReviewRouteDeps, sinceText: string | null) 
   }
   const trust = d.prefs.get().trust;
   return {
-    span: `${since.toDateString() === now.toDateString() ? '' : `${DAYS[since.getDay()]} `}${hhmm(since)} to ${hhmm(now)}`,
+    span: spanSince(since, now),
     headline: items.length
       ? `${plural(items.length, 'task')} ran.${needing.length ? ` ${needing.length === 1 ? 'One needs' : `${needing.length} need`} you.` : ''}`
       : 'Nothing ran without you.',
@@ -96,7 +94,7 @@ export async function buildReview(d: ReviewRouteDeps, sinceText: string | null) 
       { value: String(sent), label: 'sent as you' },
     ],
     timeline: chronological.map((i) => ({
-      at: hhmm(new Date(i.at)),
+      at: clock(new Date(i.at)),
       title: i.prompt,
       ...describe(i),
     })),

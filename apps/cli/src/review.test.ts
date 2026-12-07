@@ -5,7 +5,15 @@ import { DEFAULT_BUDGET, type Event, type Risk } from '@remy/core';
 import { MemoryEventStore } from '@remy/store';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeMarker } from './background.ts';
-import { cleanText, collectReview, formatReview, parseSince, type ReviewItem } from './review.ts';
+import { dayClock } from './clock.ts';
+import {
+  cleanText,
+  collectReview,
+  formatReview,
+  parseSince,
+  type ReviewItem,
+  spanSince,
+} from './review.ts';
 import type { Schedule } from './schedule.ts';
 
 const NOW = new Date('2026-11-07T12:00:00Z');
@@ -71,6 +79,37 @@ describe('parseSince', () => {
   it('refuses anything else', () => {
     expect(parseSince('yesterday', NOW)).toBeUndefined();
     expect(parseSince('2026-13-45', NOW)).toBeUndefined();
+  });
+});
+
+describe('spanSince', () => {
+  it('says both ends on the 12-hour clock', () => {
+    expect(spanSince(new Date(2026, 10, 6, 18, 35), new Date(2026, 10, 6, 19, 10))).toBe(
+      '6:35 PM to 7:10 PM',
+    );
+  });
+
+  it('names both days when the span crosses one', () => {
+    expect(spanSince(new Date(2026, 10, 2, 18, 35), new Date(2026, 10, 3, 19, 10))).toBe(
+      'Mon 6:35 PM to Tue 7:10 PM',
+    );
+    expect(spanSince(new Date(2026, 10, 1, 23, 0), new Date(2026, 10, 2, 1, 0))).toBe(
+      'Sun 11:00 PM to Mon 1:00 AM',
+    );
+  });
+
+  it('gives the full day and time for a span of more than six days', () => {
+    expect(spanSince(new Date(2026, 10, 1, 18, 35), new Date(2026, 10, 9, 7, 5))).toBe(
+      '1 Nov, 6:35 PM to 9 Nov, 7:05 AM',
+    );
+  });
+
+  it('never reads as zero-length', () => {
+    const d = new Date(2026, 10, 6, 18, 35);
+    expect(spanSince(d, new Date(d))).toBe('since 6:35 PM');
+    expect(spanSince(new Date(2026, 10, 5, 18, 35), new Date(2026, 10, 6, 18, 35))).toBe(
+      'Thu 6:35 PM to Fri 6:35 PM',
+    );
   });
 });
 
@@ -220,8 +259,10 @@ describe('formatReview', () => {
 
   it('puts the outcome, source and cost on the first line and quotes data', () => {
     const text = formatReview([item({})], since);
-    expect(text).toContain('1 task ran without you since 2026-11-06 12:00 UTC.');
-    expect(text).toContain('task_1  succeeded  2026-11-07 09:00  schedule  $0.0123');
+    expect(text).toContain(`1 task ran without you since ${dayClock(since)}.`);
+    expect(text).toContain(
+      `task_1  succeeded  ${dayClock('2026-11-07T09:00:00.000Z')}  schedule  $0.0123`,
+    );
     expect(text).toContain('Task: "daily digest"');
     expect(text).not.toContain('Next:');
   });
@@ -240,7 +281,7 @@ describe('formatReview', () => {
       ],
       since,
     );
-    expect(text).toContain('2 tasks ran without you since 2026-11-06 12:00 UTC; 2 need you.');
+    expect(text).toContain(`2 tasks ran without you since ${dayClock(since)}; 2 need you.`);
     expect(text).toContain('Why: "site refused"');
     expect(text).toContain('Next: remy show task_f');
     expect(text).toContain('Waiting for approval: "Send email to a@b.c"');

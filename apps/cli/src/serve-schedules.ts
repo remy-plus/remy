@@ -14,6 +14,8 @@
 // Webhooks have one switch for all hooks (the CLI's `remy webhook enable`), so the per-hook switch
 // in the screen sets that one switch, and the note on the list says so.
 import { z } from 'zod';
+import { dayClock } from './clock.ts';
+import { type Currency, formatMoney } from './currency.ts';
 import type { Schedule } from './schedule.ts';
 import type { ScheduleStore } from './schedule-store.ts';
 import {
@@ -40,6 +42,8 @@ export interface SchedulesMountDeps {
   trust(): 'ask' | 'steady' | 'away';
   /** The most one task may cost before it stops and asks. */
   maxCostUsd(): number;
+  /** What amounts are shown in; everything stored stays in US dollars. */
+  currency(): Currency;
   now?: () => Date;
 }
 
@@ -63,21 +67,13 @@ const sentence = (t: string, max: number) => {
   return !line || /[.!?…]$/.test(line) ? line : `${line}.`;
 };
 
-const stamp = (iso: string) =>
-  new Date(iso).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
 export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
   const { schedules, hooks } = deps;
   const now = deps.now ?? (() => new Date());
 
   const item = (s: Schedule) => {
     const watching = /^when .+ changes$/i.test(s.when.trim());
-    const last = s.lastRun ? `last ran ${stamp(s.lastRun)}` : 'not run yet';
+    const last = s.lastRun ? `last ran ${dayClock(s.lastRun)}` : 'not run yet';
     return {
       id: s.id,
       title: clip(s.prompt, 60),
@@ -88,7 +84,7 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
       when: s.when,
       next: s.paused
         ? `paused · ${last}`
-        : `${watching ? 'checks every 5 minutes' : `next ${stamp(s.nextRun)}`} · ${last}`,
+        : `${watching ? 'checks every 5 minutes' : `next ${dayClock(s.nextRun)}`} · ${last}`,
       enabled: s.paused !== true,
     };
   };
@@ -114,7 +110,7 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
       .sort((a, b) => (a.nextRun < b.nextRun ? -1 : a.nextRun > b.nextRun ? 1 : 0))
       .slice(0, TIMELINE_MAX)
       .map((s) => ({
-        at: stamp(s.nextRun),
+        at: dayClock(s.nextRun),
         title: clip(s.prompt, 60),
         soon: new Date(s.nextRun).getTime() - t < 3_600_000,
       }));
@@ -130,7 +126,7 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
       runsOn: ['this machine'],
       policy: {
         trust: deps.trust(),
-        stopAbove: `$${deps.maxCostUsd()}`,
+        stopAbove: formatMoney(deps.maxCostUsd(), deps.currency()),
       },
     };
   }
@@ -180,7 +176,7 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
         throw new HttpFail(400, `Remy keeps at most ${SCHEDULES_MAX} schedules. Remove one first.`);
       try {
         const s = schedules.add(b.when, b.prompt, now());
-        return ok({ id: s.id, next: stamp(s.nextRun) }, 201);
+        return ok({ id: s.id, next: dayClock(s.nextRun) }, 201);
       } catch (e) {
         // The parser's own message says how to write the time; it holds nothing private.
         throw new HttpFail(400, e instanceof Error ? e.message : 'That time was not understood.');

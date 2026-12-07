@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { type Currency, USD } from './currency.ts';
 import { openSchedules } from './schedule-store.ts';
 import { type Kit, startKit } from './serve-kit.test-kit.ts';
 import { createSchedulesMount } from './serve-schedules.ts';
@@ -12,7 +13,7 @@ afterEach(async () => {
 
 const NOW = new Date('2026-11-08T10:00:00');
 
-async function start() {
+async function start(showIn: Currency = USD) {
   let schedules: ReturnType<typeof openSchedules> | undefined;
   let hooks: ReturnType<typeof openHooks> | undefined;
   kit = await startKit((home) => {
@@ -25,6 +26,7 @@ async function start() {
         webhookPort: 7788,
         trust: () => 'steady',
         maxCostUsd: () => 2,
+        currency: () => showIn,
         now: () => NOW,
       }),
     ];
@@ -71,8 +73,26 @@ describe('schedule routes', () => {
     ]);
     expect(r.json.timeline).toHaveLength(1);
     expect(r.json.runsOn).toEqual(['this machine']);
-    expect(r.json.policy).toEqual({ trust: 'steady', stopAbove: '$2' });
+    expect(r.json.policy).toEqual({ trust: 'steady', stopAbove: '$2.00' });
     expect(r.json.away).toBe('No scheduled runs started in the last day.');
+  });
+
+  it('writes times on a 12-hour clock, never military time', async () => {
+    const { kit, schedules } = await start();
+    const s = schedules.add('every day at 9', 'Daily digest', NOW);
+    const row = (await kit.api('/api/schedules')).json.schedules[0];
+    expect(row.next).toBe('next 9 Nov, 9:00 AM · not run yet');
+    const timeline = (await kit.api('/api/schedules')).json.timeline[0];
+    expect(timeline.at).toBe('9 Nov, 9:00 AM');
+    expect((await kit.api(`/api/schedules/${s.id}/run`, { method: 'POST' })).status).toBe(201);
+    expect((await kit.api('/api/schedules')).json.schedules[0].next).toBe(
+      'next 9 Nov, 9:00 AM · last ran 8 Nov, 10:00 AM',
+    );
+  });
+
+  it('shows the cost stop in the currency chosen in Settings', async () => {
+    const { kit } = await start({ code: 'GBP', perUsd: 0.79 });
+    expect((await kit.api('/api/schedules')).json.policy.stopAbove).toBe('£1.58');
   });
 
   it('refuses a time it cannot read, an empty or long prompt, and extra fields', async () => {

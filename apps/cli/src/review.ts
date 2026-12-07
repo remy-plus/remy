@@ -10,6 +10,7 @@ import {
   waitingCards,
 } from '@remy/core';
 import { nextCommand, readMarker } from './background.ts';
+import { clock, dayClock, weekday } from './clock.ts';
 import { fmtCost } from './format.ts';
 import type { Schedule } from './schedule.ts';
 import { parseWhen } from './schedule.ts';
@@ -38,6 +39,21 @@ const PROMPT_MAX = 80;
 const DETAIL_MAX = 140;
 const CARD_MAX = 300;
 const DID_MAX = 6;
+
+/**
+ * A time range a person reads: "6:35 PM to 7:10 PM" on one day, "Mon 6:35 PM to Tue 7:10 PM" across
+ * days, "since 6:35 PM" when both ends fall on the same minute (so it never looks empty), and a full
+ * day and time when it runs more than six days.
+ */
+export function spanSince(from: Date, to: Date): string {
+  const start = clock(from);
+  const end = clock(to);
+  if (from.toDateString() === to.toDateString())
+    return start === end ? `since ${start}` : `${start} to ${end}`;
+  // Across days, name both days: "Mon 6:35 PM to 7:10 PM" reads as 35 minutes on Monday.
+  if (to.getTime() - from.getTime() > 6 * 86_400_000) return `${dayClock(from)} to ${dayClock(to)}`;
+  return `${weekday(from)} ${start} to ${weekday(to)} ${end}`;
+}
 
 /** Text from outside as one clean line: no control characters, cut short. */
 export function cleanText(text: string, max: number): string {
@@ -162,13 +178,13 @@ const STATUS_WORDS: Record<TaskStatus, string> = {
 export function formatReview(items: ReviewItem[], since: Date): string {
   if (!items.length) return 'Nothing ran without you in that time.';
   const need = items.filter((i) => i.attention).length;
-  const head = `${items.length} ${items.length === 1 ? 'task' : 'tasks'} ran without you since ${since.toISOString().slice(0, 16).replace('T', ' ')} UTC${need ? `; ${need} need${need === 1 ? 's' : ''} you` : ''}.`;
+  const head = `${items.length} ${items.length === 1 ? 'task' : 'tasks'} ran without you since ${dayClock(since)}${need ? `; ${need} need${need === 1 ? 's' : ''} you` : ''}.`;
   const rows = items.flatMap((i) => {
     const shown = i.did.slice(0, DID_MAX);
     const more = i.did.length - shown.length;
     return [
       '',
-      `${i.taskId}  ${STATUS_WORDS[i.status]}  ${i.at.slice(0, 16).replace('T', ' ')}  ${i.source}  ${fmtCost(i.costUsd)}`,
+      `${i.taskId}  ${STATUS_WORDS[i.status]}  ${dayClock(i.at)}  ${i.source}  ${fmtCost(i.costUsd)}`,
       `  Task: "${i.prompt}"`,
       ...(i.reason ? [`  Why: "${i.reason}"`] : []),
       ...(shown.length
