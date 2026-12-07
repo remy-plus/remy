@@ -645,6 +645,10 @@ export function createMockApi(): RemyApi {
   let notes = SETTINGS.notes;
   let workspace: WorkspaceInfo = { path: null, source: 'task', saved: null };
   let searchPrefer: string | null = null;
+  let standing: { tool: string; since?: string }[] = [
+    { tool: 'write_file', since: '2026-11-02T09:00:00.000Z' },
+    { tool: 'mcp:notes/create' },
+  ];
   let mockLocation: LocationState = { place: null, setAt: null, declined: false };
   const searchView = (): SearchStatus => {
     const want = MOCK_SEARCH.find((s) => s.id === searchPrefer && s.key !== 'none');
@@ -674,6 +678,14 @@ export function createMockApi(): RemyApi {
     ...createConnectMock(),
     ...createChatsMock(),
     kind: 'mock',
+    async standingApprovals() {
+      return { entries: standing };
+    },
+    async removeStandingApproval(tool) {
+      if (!standing.some((e) => e.tool === tool))
+        throw new ApiError(404, 'There is no such always-allowed tool.');
+      standing = standing.filter((e) => e.tool !== tool);
+    },
     async listTasks(q) {
       const items: TaskListItem[] = [...tasks.values()]
         .map((v) => ({

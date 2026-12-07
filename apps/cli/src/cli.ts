@@ -134,6 +134,7 @@ import {
   SERVICES,
 } from './search.ts';
 import { searchCommand, TEST_QUERY } from './search-command.ts';
+import { createApprovalsMount } from './serve-approvals.ts';
 import { createSearchMount, type SearchStatusView } from './serve-search.ts';
 import { installerFor } from './service.ts';
 import { readServiceKey } from './service-keys.ts';
@@ -2755,6 +2756,7 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
             alwaysAllow: (tool, risk) => standing().add(tool, risk),
             log: (line) => out(st.dim(line)),
             mounts: [
+              createApprovalsMount({ approvals: standing() }),
               createModelSetupMount({
                 credentials: credentials(),
                 slot,

@@ -3,6 +3,7 @@
 
 import { GENERIC, statusMessage } from '../lib/errors.ts';
 import type {
+  ApprovalsData,
   ApproveBody,
   BrainData,
   BrainNote,
@@ -197,6 +198,10 @@ export function createHttpApi(opts: {
     connections: () => json<ConnectionsData>('/api/connections'),
     setPermission: (appId, permissionId, on) =>
       post(`/api/connections/${encodeURIComponent(appId)}/permissions`, { permissionId, on }),
+    standingApprovals: () => json<ApprovalsData>('/api/approvals'),
+    // A tool name may hold '/', which stays a path separator on the server: encode each part.
+    removeStandingApproval: (tool) =>
+      send('DELETE', `/api/approvals/${tool.split('/').map(encodeURIComponent).join('/')}`),
     disconnectApp: (appId) => send('DELETE', `/api/connections/${encodeURIComponent(appId)}`),
     async appCatalog() {
       return (await json<{ apps: CatalogApp[] }>('/api/catalog')).apps;

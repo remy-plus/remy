@@ -452,6 +452,9 @@ export interface RemyApi {
   // these except `signInApp` and `resolveSuggestion`, which only the mock answers.
   connections(): Promise<ConnectionsData>;
   setPermission(appId: string, permissionId: string, on: boolean): Promise<void>;
+  /** Tools allowed for good, and taking one back (it asks again from then on). */
+  standingApprovals(): Promise<ApprovalsData>;
+  removeStandingApproval(tool: string): Promise<void>;
   disconnectApp(appId: string): Promise<void>;
   removeMachine(name: string): Promise<void>;
   signInApp(appId: string): Promise<void>;
@@ -562,6 +565,18 @@ export interface Machine {
 export interface ConnectionsData {
   apps: ConnectedApp[];
   machines: Machine[];
+}
+/** One tool allowed for good ("always allow"). */
+export interface StandingApproval {
+  tool: string;
+  /** When it was allowed, ISO, when known. */
+  since?: string;
+}
+/** GET /api/approvals. */
+export interface ApprovalsData {
+  entries: StandingApproval[];
+  /** Set when the saved file was damaged or partly unreadable: what was skipped and what to do. */
+  note?: string;
 }
 export interface CatalogApp {
   id: string;

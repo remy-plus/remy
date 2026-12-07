@@ -692,6 +692,25 @@ describe('Settings', () => {
   });
 });
 
+describe('Always allowed tools', () => {
+  it('lists them and removes one', async () => {
+    await open('trust', 'How much Remy does on its own');
+    expect(await screen.findByText('write_file')).toBeTruthy();
+    expect(screen.getByText('mcp:notes/create')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the always-allow for write_file' }));
+    await waitFor(() => expect(screen.queryByText('write_file')).toBeNull());
+    expect(screen.getByText('write_file will ask again from now on.')).toBeTruthy();
+    expect(screen.getByText('mcp:notes/create')).toBeTruthy();
+  });
+
+  it('says so when the list cannot be read, and can try again', async () => {
+    const api = withMethod('standingApprovals', () => Promise.reject(failed(500)));
+    await open('trust', 'How much Remy does on its own', api);
+    expect(await screen.findByText(/server hit a problem/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+});
+
 describe('Folder Remy may use while settings load', () => {
   it('says it is checking, not that the server lacks the setting', async () => {
     const { FolderRow } = await import('./folder.tsx');

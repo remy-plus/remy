@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { TrustLevel } from '../../api/index.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { useSetting } from '../../settings.ts';
+import { StandingApprovalsRow } from './approvals.tsx';
 import {
   Money,
   money,
@@ -268,6 +269,7 @@ export function Trust({ data, reload }: SectionProps) {
     <>
       <TrustRow />
       <FolderRow data={data} reload={reload} />
+      <StandingApprovalsRow />
     </>
   );
 }
