@@ -20,6 +20,7 @@ import {
   rephrased,
   rereadAfterNavigation,
 } from './results.ts';
+import { startVettingProxy, type VettingProxy } from './vetting-proxy.ts';
 import { BING_RESULTS_SCRIPT, DDG_RESULTS_SCRIPT, SNAPSHOT_SCRIPT } from './walker.ts';
 
 export interface LocalBrowserOptions {
@@ -201,18 +202,32 @@ export function createLocalBrowser(opts: LocalBrowserOptions): Browser {
     const { chromium } = await import('playwright-core');
     let failure: string | undefined;
     for (const channel of opts.channels ?? ['chrome', 'msedge', undefined]) {
+      // Every connection goes through the vetting proxy, which resolves a name once and connects
+      // to the address it checked: Chrome's own second lookup cannot be rebound.
+      let proxy: VettingProxy | undefined;
       try {
+        proxy = opts.allowLocal ? undefined : await startVettingProxy();
         const c = await chromium.launchPersistentContext(profile, {
           headless: !visible,
           ...(channel && { channel }),
           // A service worker's requests never pass through a route: block them so the address
           // rule below cannot be skipped by a page.
           serviceWorkers: 'block',
+          // `<-loopback>` stops Chrome's usual bypass, so even a loopback address is vetted.
+          ...(proxy && {
+            proxy: { server: `http://127.0.0.1:${proxy.port}`, bypass: '<-loopback>' },
+          }),
           ...(visible ? { viewport: null } : { viewport: { width: 1280, height: 900 } }),
         });
+        if (proxy) {
+          const p = proxy;
+          c.on('close', () => void p.close());
+          proxy = undefined; // the context owns it now
+        }
         await guard(c);
         return c;
       } catch (e) {
+        await proxy?.close();
         const msg = e instanceof Error ? e.message : String(e);
         if (!MISSING.test(msg)) failure ??= explainLaunchFailure(msg);
       }
