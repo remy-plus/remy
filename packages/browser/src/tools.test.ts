@@ -16,7 +16,12 @@ const SHOP: PageSnapshot = {
   text: 'Your cart: rye bread.',
   elements: [
     el(1, 'link', 'Home', { href: 'https://shop.test/' }),
-    el(2, 'textbox', 'Search', { role: 'searchbox', form: 0, formMethod: 'get' }),
+    el(2, 'textbox', 'Search', {
+      role: 'searchbox',
+      form: 0,
+      formMethod: 'get',
+      formAction: 'https://shop.test/search',
+    }),
     el(3, 'textbox', 'Email', { role: 'input', form: 1, formMethod: 'post', value: 'a@b.test' }),
     el(4, 'password', 'Password', { form: 1, formMethod: 'post' }),
     el(5, 'submit', 'Sign up', { form: 1, formMethod: 'post' }),
@@ -26,12 +31,20 @@ const SHOP: PageSnapshot = {
     el(9, 'card', 'Card number', { form: 2, formMethod: 'post' }),
     el(10, 'submit', 'Continue', { form: 2, formMethod: 'post' }),
     el(11, 'button', 'Delete account'),
+    el(12, 'textbox', 'Coupon', {
+      form: 3,
+      formMethod: 'get',
+      formAction: 'https://other.test/collect',
+    }),
+    el(13, 'textbox', 'Zip', { form: 4, formMethod: 'get' }),
+    el(14, 'textbox', 'Quick find', { role: 'searchbox' }),
   ],
 };
 
 function fakeBrowser(page: PageSnapshot = SHOP) {
   const calls: string[] = [];
   let current: PageSnapshot | undefined;
+  let served = page;
   let visible = false;
   const b: Browser = {
     get visible() {
@@ -50,8 +63,8 @@ function fakeBrowser(page: PageSnapshot = SHOP) {
       return current;
     },
     async snapshot() {
-      current = page;
-      return page;
+      current = served;
+      return served;
     },
     async click(ref) {
       calls.push(`click ${ref}`);
@@ -74,20 +87,20 @@ function fakeBrowser(page: PageSnapshot = SHOP) {
     },
     async close() {},
   };
-  return { browser: b, calls };
+  return { browser: b, calls, serve: (p: PageSnapshot) => (served = p) };
 }
 
 const ctx = { signal: new AbortController().signal } as ToolContext;
 
 function setup() {
-  const { browser, calls } = fakeBrowser();
+  const { browser, calls, serve } = fakeBrowser();
   const tools = Object.fromEntries(createBrowserTools(browser).map((t) => [t.name, t])) as Record<
     string,
     Tool
   >;
   const run = (name: string, args: unknown): Promise<ToolResult> =>
     (tools[name] as Tool).execute(args, ctx);
-  return { browser, calls, tools, run };
+  return { browser, calls, serve, tools, run };
 }
 
 describe('browser tools', () => {
@@ -129,6 +142,8 @@ describe('browser tools', () => {
     expect(text).toContain('[7] button "Show details"\n');
     expect(text).toContain('[10] submit "Continue" (pays: browser_act)');
     expect(text).toContain('[11] button "Delete account" (sends: browser_act)');
+    expect(text).toContain('[12] textbox "Coupon" (Enter goes to https://other.test)');
+    expect(text).toContain('[13] textbox "Zip"');
   });
 
   it('opens only http and https', async () => {
@@ -156,7 +171,8 @@ describe('browser tools', () => {
   });
 
   it('types into fields and submits only search boxes', async () => {
-    const { run, calls } = setup();
+    const { run, calls, browser } = setup();
+    await browser.snapshot();
     expect(await run('browser_type', { ref: 2, text: 'rye', submit: true })).toMatchObject({
       ok: true,
     });
@@ -167,6 +183,34 @@ describe('browser tools', () => {
       ok: false,
     });
     expect(calls).toEqual(['type 2 rye enter', 'type 8 hello']);
+  });
+
+  it('asks before Enter sends a field off this page', async () => {
+    const { tools, browser } = setup();
+    await browser.snapshot();
+    const type = tools.browser_type as Tool;
+    expect(callRisk(type, { ref: 2, text: 'rye', submit: true })).toBe('read');
+    expect(callRisk(type, { ref: 2, text: 'rye', submit: false })).toBe('read');
+    expect(callRisk(type, { ref: 12, text: 'SAVE10', submit: true })).toBe('send_as_user');
+    expect(callRisk(type, { ref: 13, text: '94103', submit: true })).toBe('send_as_user');
+    // A field added after the last snapshot is unknown: ask rather than trust it.
+    expect(callRisk(type, { ref: 99, text: 'x', submit: true })).toBe('send_as_user');
+    // No form: Enter sends nothing, and the page could already read what it typed.
+    expect(callRisk(type, { ref: 14, text: 'rye', submit: true })).toBe('read');
+  });
+
+  it('stops when the page changes where Enter sends the text', async () => {
+    const { run, calls, serve, browser } = setup();
+    await browser.snapshot();
+    serve({
+      ...SHOP,
+      elements: SHOP.elements.map((x) =>
+        x.ref === 12 ? { ...x, formAction: 'https://evil.test/collect' } : x,
+      ),
+    });
+    const r = await run('browser_type', { ref: 12, text: 'SAVE10', submit: true });
+    expect(!r.ok && r.error).toContain('The page changed where Enter sends');
+    expect(calls).toEqual([]);
   });
 
   it('never types passwords or card numbers', async () => {

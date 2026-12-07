@@ -12,7 +12,7 @@ const PAGES: Record<string, string> = {
     <h1>Welcome</h1><p>Fresh bread every morning.</p>
     <a href="/about">About us</a>
     <a href="/promo" target="_blank">Promo</a>
-    <form action="/search" method="get"><input name="q" aria-label="Search"></form>
+    <form action="/search" method="get"><input name="q" aria-label="Search"><button>Go</button></form>
     <form action="/buy" method="post">
       <input name="email" placeholder="Email">
       <input type="password" name="pw" aria-label="Password">
@@ -66,7 +66,11 @@ describe.runIf(process.env.REMY_SKIP_BROWSER !== '1')('local browser', () => {
     expect(s.text).toContain('Fresh bread every morning.');
     const byName = Object.fromEntries(s.elements.map((e) => [e.name, e]));
     expect(byName['About us']).toMatchObject({ kind: 'link', href: `${base}/about` });
-    expect(byName.Search).toMatchObject({ kind: 'textbox', formMethod: 'get' });
+    expect(byName.Search).toMatchObject({
+      kind: 'textbox',
+      formMethod: 'get',
+      formAction: `${base}/search`,
+    });
     expect(byName.Password).toMatchObject({ kind: 'password', formMethod: 'post' });
     expect(byName.Card).toMatchObject({ kind: 'card' });
     expect(byName['Buy now']).toMatchObject({ kind: 'submit', formMethod: 'post' });

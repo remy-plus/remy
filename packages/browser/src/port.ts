@@ -24,9 +24,10 @@ export interface PageElement {
   href?: string;
   /** Current value of a text field (never of a password or card field). */
   value?: string;
-  /** Index of the form the control belongs to, if any, and that form's method. */
+  /** Index of the form the control belongs to, if any, that form's method, and where Enter sends it. */
   form?: number;
   formMethod?: 'get' | 'post';
+  formAction?: string;
 }
 
 export interface PageSnapshot {
@@ -60,8 +61,12 @@ export interface Browser {
   /** The latest snapshot, without touching the page (for approval previews). */
   current(): PageSnapshot | undefined;
   click(ref: number): Promise<PageSnapshot>;
-  /** Replaces the field's text; `submit` presses Enter afterwards. */
-  type(ref: number, text: string, submit: boolean): Promise<PageSnapshot>;
+  /**
+   * Replaces the field's text; `submit` presses Enter afterwards. `expectedAction` is where the
+   * last snapshot said Enter would send it: the driver re-reads the page after filling and
+   * refuses if it moved.
+   */
+  type(ref: number, text: string, submit: boolean, expectedAction?: string): Promise<PageSnapshot>;
   /** Runs a search in its own tab, so the current page stays where it is. */
   search(query: string, count: number): Promise<SearchHit[]>;
   /**

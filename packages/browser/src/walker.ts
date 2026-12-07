@@ -93,6 +93,14 @@ export const SNAPSHOT_SCRIPT = String.raw`(() => {
     if (form) {
       item.form = forms.indexOf(form);
       item.formMethod = (form.getAttribute('method') || 'get').toLowerCase() === 'post' ? 'post' : 'get';
+      // Where Enter would send the field: the first submit button can override the form's action,
+      // but only when it actually carries a formaction (otherwise its formAction is the page itself).
+      const go = [...form.elements].find(
+        (x) =>
+          (x.tagName === 'BUTTON' && x.type === 'submit') ||
+          (x.tagName === 'INPUT' && (x.type === 'submit' || x.type === 'image')),
+      );
+      item.formAction = (go && go.hasAttribute('formaction') ? go.formAction : form.action) || '';
     }
     elements.push(item);
   }

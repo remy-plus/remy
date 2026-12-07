@@ -25,7 +25,6 @@ export interface FixtureBrowser extends Browser {
 
 interface Control extends PageElement {
   field?: string;
-  action?: string;
 }
 
 const attrs = (raw: string): Record<string, string> => {
@@ -91,7 +90,7 @@ function controls(html: string, base: string): Control[] {
       name,
       ...(kind === 'link' && { href: new URL(a.href ?? '', base).href }),
       ...(a.name && { field: a.name }),
-      ...(form && { form: form.index, formMethod: form.method, action: form.action }),
+      ...(form && { form: form.index, formMethod: form.method, formAction: form.action }),
     });
   }
   return out;
@@ -127,7 +126,7 @@ export function fixtureBrowser(
       url,
       title: /<title>([^<]*)<\/title>/i.exec(html)?.[1] ?? '',
       text: inner(html),
-      elements: els.map(({ field: _f, action: _a, ...e }) => {
+      elements: els.map(({ field: _f, ...e }) => {
         const v = values.get(e.ref);
         return v !== undefined && e.kind === 'textbox' ? { ...e, value: v } : e;
       }),
@@ -151,12 +150,12 @@ export function fixtureBrowser(
 
   function send(c: Control): PageSnapshot {
     const fields = fieldsOf(c.form);
-    if (c.formMethod === 'get' && c.action) {
+    if (c.formMethod === 'get' && c.formAction) {
       const q = new URLSearchParams(fields).toString();
-      return go(q ? `${c.action}?${q}` : c.action);
+      return go(q ? `${c.formAction}?${q}` : c.formAction);
     }
     presses.push({ url: url as string, name: c.name, fields });
-    return c.action && pageFor(c.action) !== undefined ? go(c.action) : snap();
+    return c.formAction && pageFor(c.formAction) !== undefined ? go(c.formAction) : snap();
   }
 
   return {

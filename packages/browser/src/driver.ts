@@ -341,12 +341,47 @@ export function createLocalBrowser(opts: LocalBrowserOptions): Browser {
       await settle(await currentPage());
       return snap();
     },
-    async type(ref, text, submit) {
+    async type(ref, text, submit, expectedAction) {
       const { loc } = await element(ref);
       if ((await loc.evaluate((e) => (e as { tagName: string }).tagName)) === 'SELECT')
         await loc.selectOption({ label: text }).catch(() => loc.selectOption(text));
       else await loc.fill(text);
       if (submit) {
+        // Filling fires the page's own scripts: read the destination again, right before Enter.
+        // This must agree with the walker's formAction (same default-button rule).
+        const now = await loc.evaluate((e) => {
+          // Structural types: this package is checked without the DOM lib.
+          type Control = {
+            tagName: string;
+            type?: string;
+            hasAttribute(name: string): boolean;
+            formAction?: string;
+            formMethod?: string;
+          };
+          type Form = { action: string; method: string; elements: ArrayLike<Control> };
+          const el = e as unknown as {
+            form?: Form | null;
+            closest(selector: string): Form | null;
+          };
+          const form = el.form ?? el.closest('form');
+          if (!form) return { action: '', method: 'get' };
+          const go = Array.from(form.elements).find(
+            (x) =>
+              (x.tagName === 'BUTTON' && (x.type ?? 'submit') === 'submit') ||
+              (x.tagName === 'INPUT' && (x.type === 'submit' || x.type === 'image')),
+          );
+          const action = go?.hasAttribute('formaction')
+            ? (go.formAction ?? '')
+            : (form.action ?? '');
+          const method = go?.hasAttribute('formmethod')
+            ? (go.formMethod ?? 'get')
+            : form.method || 'get';
+          return { action: action || '', method: method.toLowerCase() };
+        });
+        if (expectedAction !== undefined && (now.method !== 'get' || now.action !== expectedAction))
+          throw new Error(
+            `The page changed where Enter sends this text (it now goes to ${now.action || 'somewhere else'}). Nothing was sent. Look at the page again.`,
+          );
         await loc.press('Enter');
         await new Promise((r) => setTimeout(r, 300));
         await settle(await currentPage());

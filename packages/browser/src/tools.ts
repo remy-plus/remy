@@ -20,6 +20,27 @@ const isMoney = (e: PageElement, page: PageSnapshot | undefined) =>
   (e.form !== undefined &&
     Boolean(page?.elements.some((o) => o.form === e.form && o.kind === 'card')));
 
+/** True when two addresses are the same origin: scheme, host and port. Opaque origins never are. */
+const sameOrigin = (a: string | undefined, b: string | undefined): boolean => {
+  try {
+    if (!a || !b) return false;
+    const one = new URL(a).origin;
+    return one !== 'null' && one === new URL(b).origin;
+  } catch {
+    return false;
+  }
+};
+
+/** An address a person can read in a card: the origin, or the scheme for things like javascript:. */
+const whereTo = (u: string): string => {
+  try {
+    const x = new URL(u);
+    return x.origin === 'null' ? x.protocol.replace(':', '') : x.origin;
+  } catch {
+    return u.slice(0, 60);
+  }
+};
+
 /** The tool a control needs, so the model picks the right one before it asks the user. */
 const needs = (e: PageElement, page: PageSnapshot): string => {
   if (e.kind === 'password' || e.kind === 'card') return ' (the user types this: browser_show)';
@@ -34,6 +55,9 @@ const describe = (e: PageElement, page: PageSnapshot): string => {
   let line = `[${e.ref}] ${what} "${e.name}"`;
   if (e.href) line += ` -> ${e.href}`;
   if (e.value !== undefined) line += ` = "${e.value}"`;
+  // Where Enter would send the person's words, when it is not the page itself.
+  if (e.formAction && e.kind === 'textbox' && !sameOrigin(e.formAction, page.url))
+    line += ` (Enter goes to ${whereTo(e.formAction)})`;
   return line + needs(e, page);
 };
 
@@ -203,13 +227,32 @@ export function createBrowserTools(browser: Browser): Tool[] {
       submit: z.boolean().optional().describe('Press Enter afterwards (search boxes only)'),
     }),
     risk: 'read',
+    riskFor: ({ ref, submit }) => {
+      if (!submit) return 'read';
+      const s = browser.current();
+      const e = s?.elements.find((x) => x.ref === ref);
+      // A field added after the last snapshot is not known: ask rather than trust it.
+      if (!e) return 'send_as_user';
+      // No form: Enter sends nothing anywhere, and the page could already read what it typed.
+      if (e.form === undefined) return 'read';
+      // execute refuses Enter when it would send something other than a GET form: no card for that.
+      if (e.formMethod !== 'get') return 'read';
+      // A form with no known destination asks, and so does one that sends elsewhere.
+      return e.formAction && sameOrigin(e.formAction, s?.url) ? 'read' : 'send_as_user';
+    },
     effect: 'none',
     timeoutMs: 30_000,
     typedOut: ({ text, submit }) => (submit ? text : undefined),
-    preview: ({ ref, text, submit }) =>
-      `Type "${text.slice(0, 80)}" into [${ref}]${submit ? ' and press Enter' : ''} on ${host(browser.current()?.url)}`,
+    preview: ({ ref, text, submit }) => {
+      const to = submit
+        ? browser.current()?.elements.find((x) => x.ref === ref)?.formAction
+        : undefined;
+      return `Type "${text.slice(0, 80)}" into [${ref}]${submit ? ` and press Enter${to ? ` (sends to ${whereTo(to)})` : ''}` : ''} on ${host(browser.current()?.url)}`;
+    },
     async execute({ ref, text, submit }) {
       try {
+        // The card the person saw named a destination: check Enter still goes there.
+        const shown = browser.current()?.elements.find((x) => x.ref === ref);
         const e = await live(browser, ref);
         if ('ok' in e) return e;
         if (e.kind === 'password' || e.kind === 'card')
@@ -223,7 +266,18 @@ export function createBrowserTools(browser: Browser): Tool[] {
           return refused(
             `Pressing Enter in [${ref}] could send something. Type without submit, then press the right button with browser_act.`,
           );
-        return page(await browser.type(ref, text, Boolean(submit)));
+        if (submit && shown && (e.formAction ?? '') !== (shown.formAction ?? ''))
+          return refused(
+            `The page changed where Enter sends this text (it now goes to ${e.formAction ? whereTo(e.formAction) : 'somewhere else'}). Nothing was sent. Look at the page again.`,
+          );
+        if (submit && !shown)
+          return refused(
+            `Look at the page again before pressing Enter: [${ref}] was not in the last snapshot.`,
+          );
+        // The driver re-reads the destination after filling the field and refuses if it moved.
+        return page(
+          await browser.type(ref, text, Boolean(submit), submit ? (e.formAction ?? '') : undefined),
+        );
       } catch (err) {
         return failed(err);
       }
