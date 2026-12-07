@@ -10,6 +10,7 @@ import {
   Notice,
   primary,
   quiet,
+  revealAside,
   Unavailable,
   useLoad,
 } from './ui.tsx';
@@ -76,6 +77,7 @@ export function Brain() {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [said, setSaid] = useState('');
   const nodes = useRef(new Map<string, HTMLButtonElement>());
   const details = useRef<HTMLElement>(null);
@@ -98,6 +100,7 @@ export function Brain() {
     setPick(id);
     setEditing(null);
     setConfirming(false);
+    setAdding(false);
     setSaid('');
   };
   const fail = (e: unknown) =>
@@ -107,6 +110,14 @@ export function Brain() {
         : 'That did not work. Check that Remy is still running, then try again.',
     );
   const refresh = async (d?: BrainData) => setData(d ?? (await api.brain()));
+  const startAdding = () => {
+    setAdding(true);
+    setEditing(null);
+    setConfirming(false);
+    setSaid('');
+    // On a phone the form is in the column below the map: take the person to it.
+    revealAside();
+  };
 
   const edges = data.notes.flatMap((n) =>
     n.links
@@ -168,6 +179,11 @@ export function Brain() {
               </button>
             ))}
           </fieldset>
+          {data.notes.length > 0 && (
+            <button type="button" className={primary} onClick={startAdding}>
+              Add a note
+            </button>
+          )}
           {narrowed && (
             <button
               type="button"
@@ -231,16 +247,18 @@ export function Brain() {
             );
           })}
           {visible.length === 0 && data.notes.length === 0 && (
-            <div
-              role="status"
-              className="absolute inset-0 grid place-items-center px-6 text-center"
-            >
+            <div className="absolute inset-0 grid place-items-center px-6 text-center">
               <div className="max-w-[44ch]">
-                <p className="m-0 text-[15px] text-text">Remy has not kept any notes yet.</p>
+                <p role="status" className="m-0 text-[15px] text-text">
+                  Remy has not kept any notes yet.
+                </p>
                 <p className="mt-1 mb-0 text-[13px] leading-snug text-muted">
                   Brain is what Remy remembers about you and your work. Tell Remy something about
-                  yourself, like "I'm vegetarian", and it keeps it here.
+                  yourself, like "I'm vegetarian", and it keeps it here, or write one yourself.
                 </p>
+                <button type="button" className={`${primary} mt-4`} onClick={startAdding}>
+                  Add a note
+                </button>
               </div>
             </div>
           )}
@@ -311,11 +329,37 @@ export function Brain() {
 
       <aside
         ref={details}
+        data-aside
         tabIndex={-1}
         aria-label="Selected note"
         className="min-w-0 scroll-mt-20 border-t border-edge px-5 py-8 sm:px-8 lg:border-t-0 lg:border-l"
       >
-        {selected ? (
+        {adding ? (
+          <>
+            <AddNote
+              onCancel={() => setAdding(false)}
+              onSave={(text, kind) =>
+                api.addNote(text, kind).then(async (r) => {
+                  setAdding(false);
+                  setFilter('all');
+                  setQuery('');
+                  setPick(r.note.id);
+                  setSaid(
+                    r.status === 'exists'
+                      ? 'Remy already knew that, so nothing was added.'
+                      : r.status === 'merged'
+                        ? 'Added to a note Remy already had.'
+                        : 'Note saved. Remy reads it before later jobs.',
+                  );
+                  await refresh();
+                }, fail)
+              }
+            />
+            <div className="mt-3">
+              <Notice>{said}</Notice>
+            </div>
+          </>
+        ) : selected ? (
           <div>
             <div className="flex items-baseline justify-between gap-3">
               <Eyebrow>{KIND_LABEL[selected.kind]} · selected</Eyebrow>
@@ -343,8 +387,8 @@ export function Brain() {
                   type="button"
                   className={primary}
                   onClick={() =>
-                    api.startTask(`What do I know about ${selected.title}?`).then((r) => {
-                      window.location.hash = `#/tasks/${r.taskId}`;
+                    api.sendMessage(`What do I know about ${selected.title}?`).then((r) => {
+                      window.location.hash = `#/chat/${encodeURIComponent(r.chatId)}`;
                     }, fail)
                   }
                 >
@@ -453,6 +497,70 @@ function Marker({ kind, on }: { kind: NoteKind; on: boolean }) {
     fact: 'size-2.5 rounded-full bg-stone',
   };
   return <span aria-hidden="true" className={cls[kind]} />;
+}
+
+function AddNote({
+  onSave,
+  onCancel,
+}: {
+  onSave: (text: string, kind: 'person' | 'fact' | 'how-to') => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState('');
+  const [kind, setKind] = useState<'person' | 'fact' | 'how-to'>('fact');
+  const ok = text.trim().length > 0;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) onSave(text.trim(), kind);
+      }}
+    >
+      <Eyebrow>New note</Eyebrow>
+      <label htmlFor="note-new" className="mt-3 block text-[14px] text-muted">
+        What should Remy remember?
+      </label>
+      <textarea
+        id="note-new"
+        rows={4}
+        maxLength={200}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="My accountant is Dana, and she wants invoices by the 5th."
+        className={`${field} mt-2`}
+        aria-describedby="note-new-help"
+        aria-invalid={text.length > 0 && !ok ? true : undefined}
+      />
+      <p id="note-new-help" className="mt-2 mb-0 text-[13px] leading-relaxed text-muted">
+        {text.length} of 200 · Plain words work better than keywords, because Remy finds a note by
+        what it means. The note stays on your server.
+      </p>
+      <fieldset className="m-0 mt-4 border-0 p-0">
+        <legend className="text-[14px] text-muted">What kind of note is it?</legend>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {(['person', 'fact', 'how-to'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => setKind(k)}
+              className={`${mono} cursor-pointer rounded-full border px-3 py-1.5 text-[12px] whitespace-nowrap ${kind === k ? 'border-text bg-raise text-text' : 'border-edge bg-transparent text-muted hover:text-text'}`}
+            >
+              {KIND_LABEL[k]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <div className="mt-4 flex gap-2">
+        <button type="submit" className={primary} disabled={!ok}>
+          Save note
+        </button>
+        <button type="button" className={quiet} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
 }
 
 function EditNote({

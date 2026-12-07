@@ -2,6 +2,7 @@
 // Brain screen calls.
 //
 //   GET    /api/brain?q=&kind=   notes, counts by kind, and the links between them
+//   POST   /api/brain            {text, kind?}  a note the person writes
 //   GET    /api/brain/:id        one note
 //   PUT    /api/brain/:id        {text}  replace the note's text
 //   DELETE /api/brain/:id        forget only that note
@@ -34,7 +35,7 @@ import {
 } from './serve-mount.ts';
 
 export interface BrainMountDeps {
-  memory: Pick<MemoryStore, 'list' | 'remove' | 'edit'>;
+  memory: Pick<MemoryStore, 'list' | 'remove' | 'edit' | 'add' | 'enabled'>;
   /** Vectors for ranking when embeddings are on; absent or undefined results mean word matching. */
   semantic?: SemanticSource;
   now?: () => Date;
@@ -49,7 +50,24 @@ const KIND_OF: Record<MemoryKind, WebKind> = {
 };
 const NOTES_MAX = 200;
 const QUERY_MAX = 200;
-const putBody = z.object({ text: z.string().trim().min(1).max(MEMORY_MAX_CHARS) }).strict();
+const putBody = z.object({ text: z.string().trim().min(1) }).strict();
+const postBody = z
+  .object({
+    text: z.string().trim().min(1),
+    kind: z.enum(['person', 'fact', 'how-to']).optional(),
+  })
+  .strict();
+/** The plain sentence for a note that is too long; the generic body error reads as jargon. */
+const checkLength = (text: string) => {
+  if (text.length > MEMORY_MAX_CHARS)
+    throw new HttpFail(400, `A note can be up to ${MEMORY_MAX_CHARS} characters.`);
+};
+/** The store's kind for each kind the screen offers (it has no "project"). */
+const STORE_KIND: Record<'person' | 'fact' | 'how-to', MemoryKind> = {
+  person: 'about_you',
+  fact: 'preference',
+  'how-to': 'how_to',
+};
 
 const clip = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
 
@@ -131,7 +149,22 @@ export function createBrainMount(deps: BrainMountDeps): Mount {
     const [head, id] = parts;
     if (head !== 'brain' || parts.length > 2) return undefined;
     if (parts.length === 1) {
-      if (method !== 'GET') return methodNotAllowed('GET');
+      if (method === 'POST') {
+        const b = await jsonBody(req, postBody);
+        checkLength(b.text);
+        if (!deps.memory.enabled())
+          throw new HttpFail(
+            409,
+            'Remember things about me is off, so Remy keeps no notes. Turn it on in Settings, Memory and privacy, then add the note.',
+          );
+        const r = deps.memory.add({ text: b.text, kind: STORE_KIND[b.kind ?? 'fact'], source: '' });
+        const all = deps.memory.list();
+        return {
+          status: r.status === 'added' ? 201 : 200,
+          body: { status: r.status, note: view(r.entry, new Set(all.map((e) => e.id))) },
+        };
+      }
+      if (method !== 'GET') return methodNotAllowed('GET', 'POST');
       return ok(await list(url));
     }
     const nid = idOf(id);
@@ -143,6 +176,7 @@ export function createBrainMount(deps: BrainMountDeps): Mount {
     }
     if (method === 'PUT') {
       const b = await jsonBody(req, putBody);
+      checkLength(b.text);
       if (!exists(nid)) throw new HttpFail(404, 'There is no such note.');
       if (!deps.memory.edit(nid, b.text)) throw new HttpFail(400, 'That text cannot be saved.');
       return ok();

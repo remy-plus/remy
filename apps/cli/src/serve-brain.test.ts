@@ -11,10 +11,13 @@ afterEach(async () => {
 
 const NOW = new Date('2026-11-08T12:00:00');
 
-async function start(semantic?: Parameters<typeof createBrainMount>[0]['semantic']) {
+async function start(
+  semantic?: Parameters<typeof createBrainMount>[0]['semantic'],
+  enabled: () => boolean = () => true,
+) {
   let memory: ReturnType<typeof openMemory> | undefined;
   kit = await startKit((home) => {
-    memory = openMemory(home, { now: () => NOW });
+    memory = openMemory(home, { now: () => NOW, enabled });
     return [createBrainMount({ memory, ...(semantic && { semantic }), now: () => NOW })];
   });
   const m = memory as ReturnType<typeof openMemory>;
@@ -25,11 +28,62 @@ async function start(semantic?: Parameters<typeof createBrainMount>[0]['semantic
   return { kit, m, add };
 }
 
+describe('adding a note', () => {
+  it('saves what the person wrote, as theirs, and says when it was already known', async () => {
+    const { kit, m } = await start();
+    const r = await kit.api('/api/brain', {
+      method: 'POST',
+      body: { text: 'My accountant is Dana', kind: 'person' },
+    });
+    expect(r.status).toBe(201);
+    expect(r.json.note).toMatchObject({ kind: 'person', body: 'My accountant is Dana' });
+    expect(r.json.note.origin).toMatch(/^You wrote it/);
+    expect(m.list()).toHaveLength(1);
+    const again = await kit.api('/api/brain', {
+      method: 'POST',
+      body: { text: 'My accountant is Dana', kind: 'person' },
+    });
+    expect(again.status).toBe(200);
+    expect(again.json.status).toBe('exists');
+    expect(m.list()).toHaveLength(1);
+  });
+
+  it('takes no kind as a fact, and refuses empty text, long text and an unknown kind', async () => {
+    const { kit, m } = await start();
+    const plain = await kit.api('/api/brain', { method: 'POST', body: { text: 'Likes tea' } });
+    expect(plain.status).toBe(201);
+    expect(plain.json.note.kind).toBe('fact');
+    const long = await kit.api('/api/brain', {
+      method: 'POST',
+      body: { text: 'x'.repeat(201) },
+    });
+    expect(long.status).toBe(400);
+    expect(long.json.error).toMatch(/up to 200 characters/);
+    for (const body of [
+      { text: ' ' },
+      { text: 'x', kind: 'project' },
+      { text: 'x', kind: 'person', extra: true },
+      {},
+    ])
+      expect((await kit.api('/api/brain', { method: 'POST', body })).status).toBe(400);
+    expect(m.list()).toHaveLength(1);
+  });
+
+  it('says why when memory is off, and saves nothing', async () => {
+    const { kit, m } = await start(undefined, () => false);
+    const r = await kit.api('/api/brain', { method: 'POST', body: { text: 'Lives in Porto' } });
+    expect(r.status).toBe(409);
+    expect(r.json.error).toMatch(/Turn it on in Settings/);
+    expect(m.list()).toEqual([]);
+  });
+});
+
 describe('brain routes', () => {
   it('need the bearer token', async () => {
     const { kit } = await start();
     for (const [method, path] of [
       ['GET', '/api/brain'],
+      ['POST', '/api/brain'],
       ['GET', '/api/brain/mem_1'],
       ['PUT', '/api/brain/mem_1'],
       ['DELETE', '/api/brain/mem_1'],

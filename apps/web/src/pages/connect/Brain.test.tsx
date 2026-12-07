@@ -38,6 +38,7 @@ describe('Brain with no notes', () => {
     );
     expect(await screen.findByText('Remy has not kept any notes yet.')).toBeTruthy();
     expect(screen.getByText(/I'm vegetarian/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add a note' })).toBeTruthy();
     expect(screen.queryByText('No note matches that.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Clear the search' })).toBeNull();
   });
@@ -155,6 +156,53 @@ describe('Brain', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /^Dana Ferreira, / })).toBeNull(),
     );
+  });
+
+  it('adds a note the person writes', async () => {
+    open();
+    await screen.findByRole('heading', { level: 2, name: 'Dana Ferreira' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should Remy remember?' }), {
+      target: { value: 'My accountant is Dana' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Person' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(await screen.findByText('Note saved. Remy reads it before later jobs.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'My accountant is Dana' })).toBeTruthy();
+  });
+
+  it('shows why a note was not saved and keeps the form', async () => {
+    window.location.hash = '#/brain';
+    const api = createMockApi();
+    render(
+      <ApiProvider
+        api={{
+          ...api,
+          addNote: async () => {
+            throw new Error('Remember things about me is off, so Remy keeps no notes.');
+          },
+        }}
+      >
+        <App />
+      </ApiProvider>,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Dana Ferreira' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should Remy remember?' }), {
+      target: { value: 'Lives in Porto' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(await screen.findByText(/Remember things about me is off/)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'What should Remy remember?' })).toBeTruthy();
+  });
+
+  it('asks about a note in a chat, not the old task page', async () => {
+    open();
+    await screen.findByRole('heading', { level: 2, name: 'Dana Ferreira' });
+    fireEvent.click(node('Acme'));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Ask about Acme' }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/chat\/chat_mock\d+$/));
+    expect(await screen.findByText('What do I know about Acme?')).toBeTruthy();
   });
 
   it('has landmarks and no unnamed button', async () => {

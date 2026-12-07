@@ -480,6 +480,11 @@ export interface RemyApi {
   brain(): Promise<BrainData>;
   updateNote(id: string, body: string): Promise<void>;
   deleteNote(id: string): Promise<void>;
+  /** Saves a note the person wrote. `status` says whether it was new or already known. */
+  addNote(
+    text: string,
+    kind: 'person' | 'fact' | 'how-to',
+  ): Promise<{ status: NoteSaveStatus; note: BrainNote }>;
   // Chats (`GET /api/chats` and the routes beside it).
   listChats(): Promise<ChatSummary[]>;
   getChat(id: string): Promise<ChatView>;
@@ -665,6 +670,8 @@ export interface NewScheduleInput {
 
 // ---- Brain ----
 export type NoteKind = 'person' | 'project' | 'how-to' | 'fact';
+/** What saving a note did: it was new, added to one Remy had, or already known. */
+export type NoteSaveStatus = 'added' | 'merged' | 'exists';
 export interface BrainNote {
   id: string;
   title: string;

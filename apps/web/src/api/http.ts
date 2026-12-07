@@ -5,6 +5,7 @@ import { GENERIC, statusMessage } from '../lib/errors.ts';
 import type {
   ApproveBody,
   BrainData,
+  BrainNote,
   BrowserState,
   CatalogApp,
   ChatSent,
@@ -21,6 +22,7 @@ import type {
   MachineTest,
   ModelSaved,
   ModelSetup,
+  NoteSaveStatus,
   RegistrySearch,
   RemyApi,
   ReviewData,
@@ -251,6 +253,11 @@ export function createHttpApi(opts: {
     brain: () => json<BrainData>('/api/brain'),
     updateNote: (id, text) => send('PUT', `/api/brain/${encodeURIComponent(id)}`, { text }),
     deleteNote: (id) => send('DELETE', `/api/brain/${encodeURIComponent(id)}`),
+    addNote: (text, kind) =>
+      json<{ status: NoteSaveStatus; note: BrainNote }>('/api/brain', {
+        method: 'POST',
+        body: JSON.stringify({ text, kind }),
+      }),
     ...notAvailable,
     settings: () => json<SettingsData>('/api/settings'),
     updateSettings: async (patch) => {

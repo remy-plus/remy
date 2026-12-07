@@ -583,6 +583,7 @@ export function createConnectMock(): Pick<
   | 'brain'
   | 'updateNote'
   | 'deleteNote'
+  | 'addNote'
 > {
   const apps = clone(APPS);
   const machines = clone(MACHINES);
@@ -593,6 +594,13 @@ export function createConnectMock(): Pick<
   const schedules = clone(SCHEDULES);
   const webhooks = clone(WEBHOOKS);
   const notes = clone(NOTES);
+  // The graph's headline numbers are the approved frame's; a note added or removed here moves them.
+  const totals: Pick<BrainData, 'total' | 'newToday' | 'counts'> = {
+    total: 1204,
+    newToday: 6,
+    counts: { person: 38, project: 21, 'how-to': 17, fact: 1128 },
+  };
+  let nextNote = 1;
   let runs = 0;
   const app = (id: string) => {
     const a = apps.find((x) => x.id === id);
@@ -790,9 +798,9 @@ export function createConnectMock(): Pick<
     },
     brain: (): Promise<BrainData> =>
       wait({
-        total: 1204,
-        newToday: 6,
-        counts: { person: 38, project: 21, 'how-to': 17, fact: 1128 },
+        total: totals.total,
+        newToday: totals.newToday,
+        counts: { ...totals.counts },
         notes: clone(notes),
         selected: 'dana',
       }),
@@ -801,8 +809,32 @@ export function createConnectMock(): Pick<
       if (n) n.body = body;
     },
     async deleteNote(id) {
-      const i = notes.findIndex((x) => x.id === id);
-      if (i >= 0) notes.splice(i, 1);
+      const gone = notes.find((x) => x.id === id);
+      if (!gone) return;
+      notes.splice(notes.indexOf(gone), 1);
+      totals.total -= 1;
+      totals.counts[gone.kind] -= 1;
+    },
+    async addNote(text, kind) {
+      const body = text.trim();
+      const known = notes.find((n) => n.body === body);
+      if (known) return { status: 'exists' as const, note: clone(known) };
+      const note: BrainNote = {
+        id: `note_${nextNote++}`,
+        title: body.length > 60 ? `${body.slice(0, 59)}…` : body,
+        kind,
+        body,
+        links: [],
+        linkCount: 0,
+        origin: 'You wrote it · today',
+        x: 30 + ((notes.length * 17) % 40),
+        y: 30 + ((notes.length * 29) % 40),
+      };
+      notes.unshift(note);
+      totals.total += 1;
+      totals.newToday += 1;
+      totals.counts[kind] += 1;
+      return { status: 'added' as const, note: clone(note) };
     },
   };
 }

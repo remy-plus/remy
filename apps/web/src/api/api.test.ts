@@ -286,6 +286,12 @@ describe('http adapter', () => {
       });
       await api.deleteNote('mem_1');
       expect(last()).toMatchObject({ url: '/api/brain/mem_1', method: 'DELETE' });
+      await api.addNote('Lives in Porto', 'person');
+      expect(last()).toMatchObject({
+        url: '/api/brain',
+        method: 'POST',
+        body: { text: 'Lives in Porto', kind: 'person' },
+      });
     });
 
     it('shows the server message when a change is refused', async () => {
