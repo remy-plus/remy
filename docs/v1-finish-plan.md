@@ -55,7 +55,10 @@ track with `~/.remy-private/spend.py`.
   the risk when it is not the page's own origin, and re-checks the destination right before pressing.
   A real Chrome check proved the submit-button quirk the first version missed (`button.formAction` is the
   page URL without a `formaction` attribute). Claude Opus 5.5 reviewed the diffs; its findings are fixed.
-  Still open: DNS rebinding (a vetting proxy is designed but not built), a run in a real Chrome.
+  **2026-12-07 (later): DNS rebinding is closed.** Chrome now connects through a local vetting
+  proxy that resolves a name once, refuses it if any answer is private, and connects to exactly the
+  address it approved (`packages/browser/src/vetting-proxy.ts`). Real headless Chrome: a local
+  address refused, public http and https load. Still open: a full browser-suite run in real Chrome.
 - **Stage 6 gaps closed:** Brain can now add a note from the web app, "Ask about a note" opens a chat,
   Schedules and Review use the 12-hour clock and the chosen currency, and review spans name both days.
 - `pnpm check` and `pnpm eval:replay` are green: 3,641 engine tests, 671 web tests, 335 replay cases.
