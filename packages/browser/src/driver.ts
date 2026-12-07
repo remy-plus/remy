@@ -134,22 +134,37 @@ export function createLocalBrowser(opts: LocalBrowserOptions): Browser {
       }
     });
     const allow = opts.allow;
-    if (!opts.allowLocal || allow)
+    if (!opts.allowLocal || allow) {
+      // A page asks for the same few hosts over and over: resolve each one once per context.
+      const localHosts = new Map<string, boolean>();
+      const isLocal = async (host: string) => {
+        let local = localHosts.get(host);
+        if (local === undefined) {
+          local = await isLocalHost(host);
+          localHosts.set(host, local);
+        }
+        return local;
+      };
       await c.route('**/*', async (route) => {
         const req = route.request();
-        if (!req.isNavigationRequest()) return route.continue();
         // Chrome lets through addresses Node cannot read, such as one with a space in its host.
         const url = URL.canParse(req.url()) ? new URL(req.url()) : undefined;
         if (!url) return route.abort('blockedbyclient');
+        // Only http(s) is Remy's to reach; data:, blob: and about: stay inside the page.
         if (!/^https?:$/.test(url.protocol)) return route.continue();
         const host = url.hostname;
-        if (allow && !allow.some((d) => host === d || host.endsWith(`.${d}`))) {
+        const listed = allow?.some((d) => host === d || host.endsWith(`.${d}`));
+        // The allowed-sites list is about the pages a task opens, not their fonts and scripts.
+        if (req.isNavigationRequest() && allow && !listed) {
           refusedHost = host;
           return route.abort('blockedbyclient');
         }
-        if (!opts.allowLocal && (await isLocalHost(host))) return route.abort('blockedbyclient');
+        // The same rule for every request a page makes: an image, a script or a fetch must not
+        // reach this computer or its network either.
+        if (!opts.allowLocal && (await isLocal(host))) return route.abort('blockedbyclient');
         return route.continue();
       });
+    }
   }
 
   async function connectRemote(remote: RemoteSessionProvider): Promise<BrowserContext> {
@@ -190,6 +205,9 @@ export function createLocalBrowser(opts: LocalBrowserOptions): Browser {
         const c = await chromium.launchPersistentContext(profile, {
           headless: !visible,
           ...(channel && { channel }),
+          // A service worker's requests never pass through a route: block them so the address
+          // rule below cannot be skipped by a page.
+          serviceWorkers: 'block',
           ...(visible ? { viewport: null } : { viewport: { width: 1280, height: 900 } }),
         });
         await guard(c);

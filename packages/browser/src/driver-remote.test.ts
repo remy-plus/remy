@@ -25,7 +25,10 @@ function fakeContext() {
     on: (e: string, h: (...a: unknown[]) => void) => {
       handlers[e] = h;
     },
-    route: vi.fn(async () => {}),
+    route: vi.fn(async (pattern: string, handler: (...a: unknown[]) => void) => {
+      handlers[`route:${pattern}`] = handler;
+    }),
+    handlers,
     pages: () => [page],
     newPage: async () => page,
     close: async () => {},
@@ -64,6 +67,69 @@ describe('remote driver', () => {
     expect(ctx.route).toHaveBeenCalled(); // local-address guard is installed
     await b.close();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks every request a page makes, not only navigations', async () => {
+    const ctx = fakeContext();
+    connect.mockResolvedValue({ contexts: () => [ctx], newContext: async () => ctx });
+    const b = createLocalBrowser({
+      profileDir: '/nonexistent',
+      remote: provider({ close: async () => {} }),
+    });
+    await b.open('https://example.com/');
+    const handler = ctx.handlers['route:**/*'] as (r: unknown) => Promise<void>;
+    const run = async (url: string) => {
+      const abort = vi.fn();
+      const pass = vi.fn();
+      await handler({
+        request: () => ({ url: () => url, isNavigationRequest: () => false }),
+        abort,
+        continue: pass,
+      });
+      return { aborted: abort.mock.calls[0]?.[0], passed: pass.mock.calls.length === 1 };
+    };
+    // A page must not read this computer or its network through an image, a script or a fetch.
+    expect(await run('http://127.0.0.1:7790/api/health')).toEqual({
+      aborted: 'blockedbyclient',
+      passed: false,
+    });
+    expect(await run('http://[::1]/x.js')).toEqual({ aborted: 'blockedbyclient', passed: false });
+    // Public resources still load, and data: stays inside the page.
+    expect(await run('https://93.184.216.34/app.js')).toEqual({ aborted: undefined, passed: true });
+    expect(await run('data:image/png;base64,xx')).toEqual({ aborted: undefined, passed: true });
+    await b.close();
+  });
+
+  it('keeps the allowed-sites list for pages, not for their resources', async () => {
+    const ctx = fakeContext();
+    connect.mockResolvedValue({ contexts: () => [ctx], newContext: async () => ctx });
+    const b = createLocalBrowser({
+      profileDir: '/nonexistent',
+      allow: ['example.test'],
+      remote: provider({ close: async () => {} }),
+    });
+    await b.open('https://example.test/');
+    const handler = ctx.handlers['route:**/*'] as (r: unknown) => Promise<void>;
+    const run = async (url: string, navigation: boolean) => {
+      const abort = vi.fn();
+      const pass = vi.fn();
+      await handler({
+        request: () => ({ url: () => url, isNavigationRequest: () => navigation }),
+        abort,
+        continue: pass,
+      });
+      return { aborted: abort.mock.calls[0]?.[0], passed: pass.mock.calls.length === 1 };
+    };
+    expect(await run('https://other.test/', true)).toEqual({
+      aborted: 'blockedbyclient',
+      passed: false,
+    });
+    // A font or script from a CDN is not the page being opened.
+    expect(await run('https://cdn.other.test/app.js', false)).toEqual({
+      aborted: undefined,
+      passed: true,
+    });
+    await b.close();
   });
 
   it('keeps the key out of a connection failure and releases the session', async () => {
