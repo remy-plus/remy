@@ -2895,6 +2895,7 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
                 trust: trustNow,
                 maxCostUsd: () => taskConfig(file, model.id, home).budget.maxCostUsd,
                 currency: () => webPrefs.get().currency,
+                rotateToken: () => rotateToken(home),
               }),
             ],
           },

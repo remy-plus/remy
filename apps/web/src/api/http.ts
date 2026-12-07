@@ -246,6 +246,19 @@ export function createHttpApi(opts: {
     addWebhook: (input) =>
       json<Webhook>('/api/webhooks', { method: 'POST', body: JSON.stringify(input) }),
     removeWebhook: (name) => send('DELETE', `/api/webhooks/${encodeURIComponent(name)}`),
+    testWebhook: (name, data) =>
+      json<{ taskId: string }>(`/api/webhooks/${encodeURIComponent(name)}/test`, {
+        method: 'POST',
+        body: JSON.stringify(data === undefined ? {} : { data }),
+      }),
+    makeHookToken: (name) =>
+      json<{ token: string }>(`/api/webhooks/${encodeURIComponent(name)}/token`, {
+        method: 'POST',
+        body: '{}',
+      }),
+    clearHookToken: (name) => send('DELETE', `/api/webhooks/${encodeURIComponent(name)}/token`),
+    rotateWebhookToken: () =>
+      json<{ token: string }>('/api/webhooks/token/rotate', { method: 'POST', body: '{}' }),
     // The server runs on this machine in its own time zone, so only the text and the phrase go.
     createSchedule: (s) =>
       json<{ id: string }>('/api/schedules', {

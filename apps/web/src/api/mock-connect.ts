@@ -579,6 +579,10 @@ export function createConnectMock(): Pick<
   | 'setWebhookEnabled'
   | 'addWebhook'
   | 'removeWebhook'
+  | 'testWebhook'
+  | 'makeHookToken'
+  | 'clearHookToken'
+  | 'rotateWebhookToken'
   | 'createSchedule'
   | 'brain'
   | 'updateNote'
@@ -783,6 +787,26 @@ export function createConnectMock(): Pick<
       const i = webhooks.findIndex((w) => w.name === name);
       if (i < 0) throw new ApiError(404, 'There is no such webhook.');
       webhooks.splice(i, 1);
+    },
+    async testWebhook(name) {
+      if (!webhooks.some((w) => w.name === name))
+        throw new ApiError(404, 'There is no such webhook.');
+      runs += 1;
+      return { taskId: `task_mock_hook${runs}` };
+    },
+    async makeHookToken(name) {
+      const w = webhooks.find((x) => x.name === name);
+      if (!w) throw new ApiError(404, 'There is no such webhook.');
+      w.ownToken = true;
+      return { token: `mock-hook-token-${name}` };
+    },
+    async clearHookToken(name) {
+      const w = webhooks.find((x) => x.name === name);
+      if (!w) throw new ApiError(404, 'There is no such webhook.');
+      w.ownToken = false;
+    },
+    async rotateWebhookToken() {
+      return { token: 'mock-shared-token-rotated' };
     },
     async createSchedule(input: NewScheduleInput) {
       const id = `schedule_${schedules.length + 1}`;

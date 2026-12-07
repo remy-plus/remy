@@ -15,6 +15,11 @@ export interface MountRequest {
   parts: string[];
   /** Starts a task exactly as POST /api/tasks does. */
   startTask(prompt: string): Promise<{ taskId: string }>;
+  /**
+   * Starts a webhook run exactly as the listener would: tainted, at the ask level, approving only
+   * reads, with no standing approvals. `data` is the cleaned payload text, saved as pasted.
+   */
+  startWebhookTask(prompt: string, data: string[]): Promise<{ taskId: string }>;
 }
 
 export interface MountReply {
@@ -35,7 +40,7 @@ export class HttpFail extends Error {
 }
 
 /** Ids in a path: the same rule the task routes use. */
-export const ID_RE = /^[A-Za-z0-9_.:-]{1,100}$/;
+export const ID_RE = /^[A-Za-z0-9_.: -]{1,100}$/;
 
 export const ok = (body: unknown = { ok: true }, status = 200): MountReply => ({ status, body });
 export const methodNotAllowed = (...allow: string[]): MountReply => ({

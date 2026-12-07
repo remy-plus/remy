@@ -27,7 +27,9 @@ import {
   methodNotAllowed,
   ok,
 } from './serve-mount.ts';
+import { BODY_MAX_BYTES, webhookPrompt } from './webhook-payload.ts';
 import type { Hook, HookStore } from './webhook-store.ts';
+import { newToken, sha256Hex } from './webhook-token.ts';
 
 export const SCHEDULE_PROMPT_MAX = 2000;
 const WHEN_MAX = 200;
@@ -44,6 +46,8 @@ export interface SchedulesMountDeps {
   maxCostUsd(): number;
   /** What amounts are shown in; everything stored stays in US dollars. */
   currency(): Currency;
+  /** Makes a new shared webhook token and returns it; the old one stops working at once. */
+  rotateToken(): string;
   now?: () => Date;
 }
 
@@ -55,6 +59,8 @@ const createBody = z
   .strict();
 const hookBody = z.object({ name: z.string().trim().min(1).max(100), prompt: z.string() }).strict();
 const enabledBody = z.object({ enabled: z.boolean() }).strict();
+/** A test call's payload; the listener would take it as the raw body. */
+const testBody = z.object({ data: z.string().max(BODY_MAX_BYTES).optional() }).strict();
 
 const clip = (t: string, max: number) => {
   const line = t.replace(/\s+/g, ' ').trim();
@@ -95,6 +101,7 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
     url: `POST http://127.0.0.1:${deps.webhookPort}/hook/${h.name}`,
     detail: `Runs "${sentence(h.prompt, 80)}" Payloads are treated as untrusted, and the run is marked as having read untrusted content. ${h.tokenHash ? 'It has its own token.' : 'It uses the shared token.'}`,
     enabled: hooks.enabled(),
+    ownToken: h.tokenHash !== undefined,
   });
   const webhooks = () => hooks.list().map(hookItem);
   const webhooksNote = () =>
@@ -137,7 +144,7 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
     return s;
   };
 
-  return guard(async ({ req, method, parts, startTask }) => {
+  return guard(async ({ req, method, parts, startTask, startWebhookTask }) => {
     const [head, id, action] = parts;
     if (head === 'webhooks') {
       if (parts.length === 1) {
@@ -164,6 +171,34 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
         if (!hooks.get(name)) throw new HttpFail(404, 'There is no such webhook.');
         hooks.setEnabled(b.enabled);
         return ok();
+      }
+      // A hook's own token: made here, shown once, and only its hash is saved.
+      if (parts.length === 3 && action === 'token') {
+        if (method !== 'POST' && method !== 'DELETE') return methodNotAllowed('POST', 'DELETE');
+        const name = idOf(id);
+        if (!hooks.get(name)) throw new HttpFail(404, 'There is no such webhook.');
+        if (method === 'DELETE') {
+          hooks.setTokenHash(name, undefined);
+          return ok();
+        }
+        const token = newToken();
+        hooks.setTokenHash(name, sha256Hex(token));
+        return ok({ token });
+      }
+      // The shared token, replaced. The new one is in this answer only; nothing keeps it in clear.
+      if (parts.length === 3 && id === 'token' && action === 'rotate') {
+        if (method !== 'POST') return methodNotAllowed('POST');
+        await jsonBody(req, z.object({}).strict(), true);
+        return ok({ token: deps.rotateToken() });
+      }
+      // Calls the hook as an outside sender would, but with you here to watch it.
+      if (parts.length === 3 && action === 'test') {
+        if (method !== 'POST') return methodNotAllowed('POST');
+        const b = await jsonBody(req, testBody, true);
+        const hook = hooks.get(idOf(id));
+        if (!hook) throw new HttpFail(404, 'There is no such webhook.');
+        const { prompt, data } = webhookPrompt(hook, (b.data ?? '').slice(0, BODY_MAX_BYTES));
+        return ok(await startWebhookTask(prompt, data), 201);
       }
       return undefined;
     }

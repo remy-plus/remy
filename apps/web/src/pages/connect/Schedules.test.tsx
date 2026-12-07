@@ -212,6 +212,35 @@ describe('Webhooks', () => {
     expect(await screen.findByText('No webhook yet.')).toBeTruthy();
   });
 
+  it('sends a test call and makes a hook-only token, each said once', async () => {
+    const tested: { name: string; data?: string }[] = [];
+    open(
+      '#/schedules',
+      apiWith({
+        testWebhook: async (name, data) => {
+          tested.push({ name, ...(data !== undefined && { data }) });
+          return { taskId: 'task_test1' };
+        },
+        makeHookToken: async () => ({ token: 'hook-token-xyz' }),
+      }),
+    );
+    await screen.findByRole('region', { name: 'Webhooks' });
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test call' }));
+    fireEvent.change(screen.getByLabelText('What the sender would send (optional)'), {
+      target: { value: '{"event":"example"}' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the test call' }));
+    expect(await screen.findByText('The test job started.')).toBeTruthy();
+    expect(tested).toEqual([{ name: 'new-invoice', data: '{"event":"example"}' }]);
+    expect(screen.getByRole('link', { name: 'Open the job' }).getAttribute('href')).toBe(
+      '#/tasks/task_test1',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make a token for this hook' }));
+    expect(await screen.findByText('A token for new-invoice alone.')).toBeTruthy();
+    expect(screen.getByText('hook-token-xyz')).toBeTruthy();
+  });
+
   it('asks before removing a webhook, and removes it on yes', async () => {
     const removed: string[] = [];
     open('#/schedules', apiWith({ removeWebhook: async (n) => void removed.push(n) }));

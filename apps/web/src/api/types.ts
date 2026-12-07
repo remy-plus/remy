@@ -480,6 +480,14 @@ export interface RemyApi {
   runScheduleNow(id: string): Promise<{ taskId: string }>;
   setWebhookEnabled(id: string, enabled: boolean): Promise<void>;
   addWebhook(input: { name: string; prompt: string }): Promise<Webhook>;
+  /** Calls a hook as an outside sender would, but with you here to watch. `data` is the payload. */
+  testWebhook(name: string, data?: string): Promise<{ taskId: string }>;
+  /** A token that opens only this hook. Returned once; only its hash is kept. */
+  makeHookToken(name: string): Promise<{ token: string }>;
+  /** Back to the shared token. */
+  clearHookToken(name: string): Promise<void>;
+  /** A new shared token. Returned once; every sender using the old one stops working. */
+  rotateWebhookToken(): Promise<{ token: string }>;
   removeWebhook(name: string): Promise<void>;
   createSchedule(input: NewScheduleInput): Promise<{ id: string }>;
   brain(): Promise<BrainData>;
@@ -666,6 +674,8 @@ export interface Webhook {
   url: string;
   detail: string;
   enabled: boolean;
+  /** It has a token of its own, so the shared token does not open it. */
+  ownToken?: boolean;
 }
 export interface SchedulesData {
   schedules: ScheduleItem[];

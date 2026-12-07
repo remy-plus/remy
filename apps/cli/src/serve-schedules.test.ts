@@ -27,6 +27,7 @@ async function start(showIn: Currency = USD) {
         trust: () => 'steady',
         maxCostUsd: () => 2,
         currency: () => showIn,
+        rotateToken: () => 'rotated-shared-token',
         now: () => NOW,
       }),
     ];
@@ -270,5 +271,52 @@ describe('webhook routes', () => {
     expect(gone.text).toBe('');
     expect(hooks.list()).toEqual([]);
     expect((await kit.api('/api/webhooks/deploys', { method: 'DELETE' })).status).toBe(404);
+  });
+
+  it('removes a hook whose name has an underscore', async () => {
+    const { kit, hooks } = await start();
+    hooks.add('my_hook', 'Check it', NOW);
+    expect((await kit.api('/api/webhooks/my_hook', { method: 'DELETE' })).status).toBe(204);
+    expect(hooks.list()).toEqual([]);
+  });
+
+  it('makes and clears a hook-only token, and rotates the shared one', async () => {
+    const { kit, hooks } = await start();
+    hooks.add('deploys', 'Check it', NOW);
+    const made = await kit.api('/api/webhooks/deploys/token', { method: 'POST', body: {} });
+    expect(made.status).toBe(200);
+    const token = made.json.token as string;
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(hooks.get('deploys')?.tokenHash).toMatch(/^[a-f0-9]{64}$/);
+    // The token itself is never listed again.
+    expect((await kit.api('/api/webhooks')).text).not.toContain(token);
+
+    expect((await kit.api('/api/webhooks/deploys/token', { method: 'DELETE' })).status).toBe(200);
+    expect(hooks.get('deploys')?.tokenHash).toBeUndefined();
+
+    const rotated = await kit.api('/api/webhooks/token/rotate', { method: 'POST', body: {} });
+    expect(rotated.json).toEqual({ token: 'rotated-shared-token' });
+    expect((await kit.api('/api/webhooks/nope/token', { method: 'POST', body: {} })).status).toBe(
+      404,
+    );
+  });
+
+  it('runs a hook as the listener would, with the payload as untrusted data', async () => {
+    const { kit, hooks } = await start();
+    hooks.add('deploys', 'Check the deploy', NOW);
+    const r = await kit.api('/api/webhooks/deploys/test', {
+      body: { data: 'deploy finished: all green' },
+    });
+    expect(r.status).toBe(201);
+    const id = r.json.taskId as string;
+    const events = await kit.store.read(id);
+    const created = events[0]?.event;
+    expect(created?.type).toBe('task.created');
+    if (created?.type !== 'task.created') return;
+    expect(created.prompt).toContain('[webhook deploys] Check the deploy');
+    expect(created.prompt).toContain('deploy finished: all green');
+    expect(created.config.startTainted).toBe(true);
+    expect(created.config.permissions).toEqual({ autoApprove: ['read'] });
+    expect(created.config.pasted).toEqual(['deploy finished: all green']);
   });
 });

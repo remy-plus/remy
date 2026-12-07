@@ -23,8 +23,11 @@ const FALLBACK = 'That did not work. Check that Remy is still running, then try 
 const empty = 'rounded-[10px] border border-edge bg-surface px-4 py-5';
 const code = `${mono} text-[13px]`;
 
-/** A change, said beside the row it changed; a started job keeps its own line at the bottom. */
-type Said = { text: string; taskId?: string; id?: string };
+/**
+ * A change, said beside the row it changed; a started job keeps its own line at the bottom. A
+ * `token` is shown once, right after it is made: only its hash is saved.
+ */
+type Said = { text: string; taskId?: string; id?: string; token?: string };
 
 /** Server text like "Fridays at 16:00" said the way a person reads a clock: "Fridays at 4:00 PM". */
 export function plainTime(text: string): string {
@@ -38,6 +41,127 @@ export function plainTime(text: string): string {
 /** The call a person can paste: the token is read by the shell, so it never shows in the browser. */
 export const curlFor = (w: Webhook): string =>
   `curl -X POST ${w.url.replace(/^POST\s+/, '')} \\\n  -H "Authorization: Bearer $(remy webhook token)" \\\n  -H "Content-Type: application/json" \\\n  -d '{"event":"example"}'`;
+
+/** A token just made: shown once, with the warning that it will not come back. */
+function MadeToken({ token }: { token: string }) {
+  return (
+    <div className="mt-2">
+      <p className="m-0 mb-1 text-[13px] text-muted">
+        Copy it now. Only its hash is saved, so it is not shown again.
+      </p>
+      <pre className={`${code} m-0 overflow-x-auto rounded-[10px] border border-edge bg-bg p-3`}>
+        {token}
+      </pre>
+    </div>
+  );
+}
+
+/** The actions on one hook: a test call, its own token, and going back to the shared one. */
+function HookTools({
+  hook,
+  onSaid,
+  onChanged,
+}: {
+  hook: Webhook;
+  onSaid: (s: Said) => void;
+  /** Re-reads the list, because a hook's token changes what it says. */
+  onChanged: () => Promise<void>;
+}) {
+  const api = useApi();
+  const uid = useId();
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState('');
+  const [busy, setBusy] = useState<'test' | 'make' | 'clear' | null>(null);
+
+  const test = async () => {
+    setBusy('test');
+    try {
+      const { taskId } = await api.testWebhook(hook.name, data.trim() || undefined);
+      onSaid({ id: hook.id, text: 'The test job started.', taskId });
+      setOpen(false);
+    } catch (e) {
+      onSaid({ id: hook.id, text: describeError(e, FALLBACK) });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const token = async (kind: 'make' | 'clear') => {
+    setBusy(kind);
+    try {
+      if (kind === 'clear') {
+        await api.clearHookToken(hook.name);
+        onSaid({ id: hook.id, text: `${hook.name} uses the shared token again.` });
+      } else {
+        const made = await api.makeHookToken(hook.name);
+        onSaid({
+          id: hook.id,
+          text: `A token for ${hook.name} alone.`,
+          token: made.token,
+        });
+      }
+      await onChanged();
+    } catch (e) {
+      onSaid({ id: hook.id, text: describeError(e, FALLBACK) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" className={quiet} onClick={() => setOpen((o) => !o)}>
+          {open ? 'Close the test' : 'Send a test call'}
+        </button>
+        {hook.ownToken ? (
+          <button
+            type="button"
+            className={quiet}
+            disabled={busy !== null}
+            onClick={() => token('clear')}
+          >
+            Use the shared token again
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={quiet}
+            disabled={busy !== null}
+            onClick={() => token('make')}
+          >
+            Make a token for this hook
+          </button>
+        )}
+      </div>
+      {open && (
+        <form
+          className="mt-3 rounded-[10px] border border-edge bg-bg p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void test();
+          }}
+        >
+          <label htmlFor={uid} className="block text-[14px] font-medium">
+            What the sender would send (optional)
+          </label>
+          <p className="mt-1 mb-2 text-[13px] text-muted">
+            Text or JSON, treated as untrusted data, exactly as a real call's payload is.
+          </p>
+          <input
+            id={uid}
+            className={`${field} w-full`}
+            value={data}
+            onChange={(e) => setData(e.target.value)}
+            placeholder='{"event":"example"}'
+          />
+          <button type="submit" className={`${primary} mt-3`} disabled={busy !== null}>
+            {busy === 'test' ? 'Sending' : 'Send the test call'}
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
 
 function NewWebhook({
   onCreated,
@@ -149,6 +273,7 @@ export function Schedules() {
   const [said, setSaid] = useState<Said | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Webhook | null>(null);
+  const [rotating, setRotating] = useState(false);
   if (error) return <Unavailable message={error} onRetry={reload} />;
   if (!data) return <Loading label="Loading your schedules" />;
 
@@ -173,6 +298,19 @@ export function Schedules() {
       setSaid({ text: `Started ${s.title}.`, taskId: r.taskId });
     } catch (e) {
       setSaid({ text: describeError(e, FALLBACK) });
+    }
+  };
+  const rotateToken = async () => {
+    try {
+      const { token } = await api.rotateWebhookToken();
+      setSaid({
+        text: 'A new shared token is made. Anything using the old one stops working.',
+        token,
+      });
+    } catch (e) {
+      setSaid({ text: describeError(e, FALLBACK) });
+    } finally {
+      setRotating(false);
     }
   };
   const toggleHook = async (w: Webhook, on: boolean) => {
@@ -316,6 +454,7 @@ export function Schedules() {
                 Open the job
               </a>
             )}
+            {said.token && <MadeToken token={said.token} />}
           </Notice>
         )}
       </div>
@@ -352,11 +491,20 @@ export function Schedules() {
                 <p className={`${mono} mt-2 mb-2 text-[13px] break-all`}>{w.url}</p>
                 <p className="m-0 text-[14px] leading-relaxed text-muted">{w.detail}</p>
                 {said?.id === w.id && (
-                  <p role="status" className="m-0 mt-2 text-[13px] text-text">
-                    {said.text}
-                  </p>
+                  <div role="status" className="mt-2 text-[13px] text-text">
+                    <p className="m-0">
+                      {said.text}{' '}
+                      {said.taskId && (
+                        <a className="text-text underline" href={`#/tasks/${said.taskId}`}>
+                          Open the job
+                        </a>
+                      )}
+                    </p>
+                    {said.token && <MadeToken token={said.token} />}
+                  </div>
                 )}
-                <div className="mt-3">
+                <HookTools hook={w} onSaid={setSaid} onChanged={refresh} />
+                <div className="mt-2">
                   <button
                     type="button"
                     className={quiet}
@@ -371,12 +519,26 @@ export function Schedules() {
           </ul>
         )}
         {data.webhooks.length > 0 && !adding && (
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <button type="button" className={primary} onClick={() => setAdding(true)}>
               New webhook
             </button>
+            <button type="button" className={quiet} onClick={() => setRotating(true)}>
+              Make a new shared token
+            </button>
           </div>
         )}
+        <Confirm
+          open={rotating}
+          title="Make a new shared token?"
+          confirmLabel="Make it"
+          cancelLabel="Keep the old one"
+          onConfirm={rotateToken}
+          onCancel={() => setRotating(false)}
+        >
+          Anything using the old shared token stops working at once. Hooks with their own token are
+          not affected.
+        </Confirm>
         <Confirm
           open={removing !== null}
           title={`Remove ${removing?.name ?? ''}?`}

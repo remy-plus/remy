@@ -42,7 +42,7 @@ import { listItem, type Redact, redactDeep, taskView } from './serve-view.ts';
 import { bearer, safeEqual } from './webhook-auth.ts';
 import { readBody } from './webhook-limits.ts';
 import { createLockout, type Lockout } from './webhook-lockout.ts';
-import { BODY_MAX_BYTES } from './webhook-payload.ts';
+import { BODY_MAX_BYTES, webhookConfig } from './webhook-payload.ts';
 import { sha256Hex } from './webhook-token.ts';
 
 export const PROMPT_MAX_CHARS = 20_000;
@@ -69,6 +69,11 @@ export interface ApiCtx {
     /** Start tainted, as when an earlier turn of the chat read untrusted content. */
     startTainted?: boolean,
   ): Promise<{ taskId: string }>;
+  /**
+   * Starts a webhook run exactly as the listener would: tainted, at the ask level, approving only
+   * reads, with no standing approvals. `data` is the cleaned payload text, saved as pasted.
+   */
+  startWebhookTask(prompt: string, data: string[]): Promise<{ taskId: string }>;
 }
 export interface ApiResult {
   status: number;
@@ -451,6 +456,7 @@ export function createServe(deps: ServeDeps) {
     trust?: TrustLevel,
     context?: ConversationTurn[],
     startTainted?: boolean,
+    webhookData?: string[],
   ) {
     if (runs.size + starting >= maxRunning)
       throw new HttpError(
@@ -459,26 +465,34 @@ export function createServe(deps: ServeDeps) {
       );
     starting++;
     try {
-      return await createAndRun(prompt, trust, context, startTainted);
+      return await createAndRun(prompt, trust, context, startTainted, webhookData);
     } finally {
       starting--;
     }
   }
+
+  /** A webhook run started from the web app (a test of a hook), under the listener's own rules. */
+  const beginWebhookTask = (prompt: string, data: string[]) =>
+    beginTask(prompt, undefined, undefined, true, data);
 
   async function createAndRun(
     prompt: string,
     trust?: TrustLevel,
     context?: ConversationTurn[],
     startTainted?: boolean,
+    webhookData?: string[],
   ) {
     await deps.beforeStart?.();
     const taskId = `task_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
     const base = deps.config(taskId, trust);
-    const config = {
-      ...base,
-      ...(context?.length && { context }),
-      ...(startTainted && { startTainted: true }),
-    };
+    // A webhook run keeps its own rules (tainted, ask, reads only, no standing approvals).
+    const config = webhookData
+      ? { ...webhookConfig(base, webhookData), ...(context?.length && { context }) }
+      : {
+          ...base,
+          ...(context?.length && { context }),
+          ...(startTainted && { startTainted: true }),
+        };
     await store.createTask(taskId, prompt, config);
     track(taskId);
     ensureRun(taskId);
@@ -603,13 +617,21 @@ export function createServe(deps: ServeDeps) {
         url,
         body: (schema, optional) => bodyOf(req, schema, optional),
         startTask: beginTask,
+        startWebhookTask: beginWebhookTask,
       };
       for (const route of deps.routes ?? []) {
         const r = await route(ctx);
         if (r) return reply(r.status, r.body, r.headers);
       }
       for (const mount of deps.mounts ?? []) {
-        const m = await mount({ req, method, url, parts, startTask: beginTask });
+        const m = await mount({
+          req,
+          method,
+          url,
+          parts,
+          startTask: beginTask,
+          startWebhookTask: beginWebhookTask,
+        });
         if (m)
           return reply(
             m.status,
