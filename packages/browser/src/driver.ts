@@ -14,6 +14,7 @@ import {
 } from './remote.ts';
 import {
   BotCheckError,
+  coreQuery,
   firstUseful,
   looksLikeBotCheck,
   rephrased,
@@ -359,8 +360,10 @@ export function createLocalBrowser(opts: LocalBrowserOptions): Browser {
         const bing = (text: string) =>
           engine(`https://www.bing.com/search?q=${encodeURIComponent(text)}`, BING_RESULTS_SCRIPT);
         const other = rephrased(query);
+        const core = coreQuery(query);
         const hits = await firstUseful(query, [
           bing(query),
+          ...(core ? [bing(core)] : []),
           ...(other ? [bing(other)] : []),
           engine(`https://html.duckduckgo.com/html/?q=${q}`, DDG_RESULTS_SCRIPT),
         ]);

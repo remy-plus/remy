@@ -79,6 +79,18 @@ export function rephrased(query: string): string | null {
 }
 
 /**
+ * The query with words that say little removed ("best rye bread recipe" -> "rye bread recipe"),
+ * or null when there is nothing to gain. Bing sometimes reads only one word of a query and answers
+ * with popular pages for it ("best" -> Best Buy); fewer filler words leave it less to misread.
+ */
+export function coreQuery(query: string): string | null {
+  const parts = query.trim().split(/\s+/);
+  const kept = parts.filter((w) => /^-|^[a-z]+:/i.test(w) || !COMMON.has(w.toLowerCase()));
+  if (kept.length < 2 || kept.length === parts.length) return null;
+  return kept.join(' ');
+}
+
+/**
  * The first engine with useful hits. One that fails or is blocked just passes to the next, so the
  * error only surfaces when every engine failed.
  */

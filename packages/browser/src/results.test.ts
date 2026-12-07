@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BotCheckError,
+  coreQuery,
   firstUseful,
   looksLikeBotCheck,
   rephrased,
@@ -84,6 +85,24 @@ describe('rephrased', () => {
     expect(rephrased('headphones of the')).toBeNull();
     expect(rephrased('site:nodejs.org latest node')).toBeNull();
     expect(rephrased('rye bread -sourdough')).toBeNull();
+  });
+});
+
+describe('coreQuery', () => {
+  it('drops words that say little', () => {
+    expect(coreQuery('best rye bread recipe')).toBe('rye bread recipe');
+    expect(coreQuery('how do I cancel a flight')).toBe('cancel flight');
+  });
+
+  it('keeps search filters', () => {
+    expect(coreQuery('best site:nodejs.org release')).toBe('site:nodejs.org release');
+    expect(coreQuery('top rye bread -sourdough')).toBe('rye bread -sourdough');
+  });
+
+  it('gives null when there is nothing to gain', () => {
+    expect(coreQuery('rye bread recipe')).toBeNull();
+    expect(coreQuery('headphones')).toBeNull();
+    expect(coreQuery('the best')).toBeNull();
   });
 });
 
