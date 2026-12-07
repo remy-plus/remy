@@ -180,6 +180,7 @@ export function createHttpApi(opts: {
     answer: (id, answer) => post(`${task(id)}/answer`, { answer }),
     cancel: (id) => post(`${task(id)}/cancel`),
     extend: (id, body: ExtendBody = {}) => post(`${task(id)}/extend`, body),
+    resume: (id) => post(`${task(id)}/resume`),
     listChats: async () => (await json<{ chats: ChatSummary[] }>('/api/chats')).chats,
     getChat: (id) => json<ChatView>(`/api/chats/${encodeURIComponent(id)}`),
     sendMessage: (text, chatId, trust) =>

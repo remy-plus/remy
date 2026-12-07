@@ -405,6 +405,8 @@ export interface RemyApi {
   answer(id: string, answer: string): Promise<void>;
   cancel(id: string): Promise<void>;
   extend(id: string, body?: ExtendBody): Promise<void>;
+  /** Picks up a task the server is not running and carries on from its events. */
+  resume(id: string): Promise<void>;
   settings(): Promise<SettingsData>;
   /**
    * Audio for a short piece of text, in Remy's voice (POST /api/voice/speak). Rejects with an

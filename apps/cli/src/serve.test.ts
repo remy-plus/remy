@@ -439,6 +439,18 @@ describe('approval', () => {
     expect((await api(`/api/tasks/${id}`)).json.status).toBe('cancelled');
   });
 
+  it('resumes a task that is waiting, and refuses one that has ended', async () => {
+    const { api } = await serve([call('ask_user', { question: 'Which?' }), done('Blue.')]);
+    const id = (await api('/api/tasks', { body: { prompt: 'pick' } })).json.taskId;
+    await until(async () => (await api(`/api/tasks/${id}`)).json.status === 'waiting_user');
+    expect((await api(`/api/tasks/${id}/resume`, { method: 'POST' })).status).toBe(200);
+    await api(`/api/tasks/${id}/answer`, { body: { answer: 'blue' } });
+    await until(async () => (await api(`/api/tasks/${id}`)).json.status === 'succeeded');
+    const ended = await api(`/api/tasks/${id}/resume`, { method: 'POST' });
+    expect(ended.status).toBe(409);
+    expect(ended.json.error).toContain('has ended');
+  });
+
   it('marks a cancelled task done without changing its outcome', async () => {
     const { api } = await serve([call('note', { text: 'x' })]);
     const id = (await api('/api/tasks', { body: { prompt: 'note it' } })).json.taskId;

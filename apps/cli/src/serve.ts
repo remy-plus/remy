@@ -657,7 +657,8 @@ export function createServe(deps: ServeDeps) {
         if (method !== 'GET') return reply(405, undefined, { allow: 'GET' });
         return await stream(req, res, url, id, from);
       }
-      if (!['approve', 'answer', 'cancel', 'done', 'extend'].includes(action)) return reply(404);
+      if (!['approve', 'answer', 'cancel', 'done', 'extend', 'resume'].includes(action))
+        return reply(404);
       if (method !== 'POST') return reply(405, undefined, { allow: 'POST' });
       if (!(await exists(id))) throw new HttpError(404, 'There is no such task.');
 
@@ -678,6 +679,15 @@ export function createServe(deps: ServeDeps) {
         await bodyOf(req, z.object({}).passthrough(), true);
         await whenFree(() => runtime.markDone(id, by));
         untrack(id);
+        return reply(200, { ok: true });
+      }
+      if (action === 'resume') {
+        await bodyOf(req, z.object({}).passthrough(), true);
+        // The terminal's `remy resume`: pick up a task this server is not running (after a
+        // restart, or one started elsewhere) and carry on from its events.
+        const state = fold(await store.read(id));
+        if (state.final) throw new HttpError(409, 'This job has ended. Start it again to run it.');
+        ensureRun(id);
         return reply(200, { ok: true });
       }
       const b = await bodyOf(req, extendBody, true);

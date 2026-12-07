@@ -771,6 +771,9 @@ export function createMockApi(): RemyApi {
     async extend(id) {
       set(id, { status: 'running', running: true });
     },
+    async resume(id) {
+      set(id, { status: 'running', running: true });
+    },
     async markDone(id) {
       set(id, { status: 'succeeded', running: false, final: { status: 'succeeded' } });
     },

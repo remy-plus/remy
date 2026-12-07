@@ -656,13 +656,24 @@ function TaskScreen({ id }: { id: string }) {
           <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p className={`${mono} m-0 text-[12px] text-muted`}>{meta.join(' · ')}</p>
             {open && (
-              <button
-                type="button"
-                className={quietButton}
-                onClick={() => act(() => api.cancel(id), 'Stopped. Nothing else will happen.')}
-              >
-                Stop this job
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {!view.running && !card && !view.pendingQuestion && !view.pause && (
+                  <button
+                    type="button"
+                    className={quietButton}
+                    onClick={() => act(() => api.resume(id), 'Picked it back up.')}
+                  >
+                    Resume this job
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={quietButton}
+                  onClick={() => act(() => api.cancel(id), 'Stopped. Nothing else will happen.')}
+                >
+                  Stop this job
+                </button>
+              </div>
             )}
           </div>
 
