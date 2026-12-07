@@ -79,6 +79,8 @@ export interface TaskView {
   };
   held?: { summary: string };
   final?: { status: 'succeeded' | 'failed' | 'cancelled'; answer?: string; reason?: string };
+  /** The person dealt with a finished task; its outcome is unchanged but screens stop showing it. */
+  acknowledged?: boolean;
   calls: CallView[];
   running: boolean;
   /** Mock only for now (no server route): the helper tasks, the failure explanation, the answer with

@@ -192,10 +192,7 @@ export function createHttpApi(opts: {
       const qs = since ? `?since=${encodeURIComponent(since)}` : '';
       return json<ReviewData>(`/api/review${qs}`);
     },
-    // No server route yet.
-    async markDone(): Promise<void> {
-      throw new ApiError(404, 'Marking a task done is not available from the server yet.');
-    },
+    markDone: (id) => post(`${task(id)}/done`),
     // Connections, machines, skills, schedules, webhooks and the brain are served by remy serve.
     connections: () => json<ConnectionsData>('/api/connections'),
     setPermission: (appId, permissionId, on) =>

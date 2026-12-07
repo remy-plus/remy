@@ -594,7 +594,9 @@ function TaskScreen({ id }: { id: string }) {
 
   const failed = view.status === 'failed';
   const stopped = view.status === 'cancelled';
-  const failure = failed ? (view.failure ?? plainFailure(view.final?.reason)) : null;
+  // Once the person marked it done, the card and the retry offer go away; the outcome stays.
+  const failure =
+    failed && !view.acknowledged ? (view.failure ?? plainFailure(view.final?.reason)) : null;
   const steps = buildSteps(view, plainTime);
   const failedStep = steps.find((s) => s.state === 'failed');
   const cards: Record<string, ReactNode> = {};

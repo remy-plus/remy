@@ -89,6 +89,8 @@ export interface TaskState {
   /** The source check has pushed back once on a plain-text reply. */
   sourceGated: boolean;
   cancelRequested: boolean;
+  /** A finished task the person has dealt with; its outcome is unchanged. */
+  acknowledged?: boolean;
   final?: { status: FinalStatus; answer?: string; reason?: string };
 }
 
@@ -117,6 +119,8 @@ const ALLOWED_FROM: Record<Exclude<EventType, 'task.created'>, TaskStatus[]> = {
   'plan.gated': ['running'],
   'task.cancel_requested': OPEN,
   'task.finished': OPEN,
+  // Only a task that has ended can be acknowledged: an open one is finished instead.
+  'task.acknowledged': ['succeeded', 'failed', 'cancelled'],
 };
 
 /** Parked cards nobody has answered yet, oldest first. Derived from events, so a crash re-derives it. */
@@ -418,6 +422,9 @@ function on(s: TaskState, e: Event) {
       s.held = undefined;
       s.pendingQuestion = undefined;
       s.pause = undefined;
+      return;
+    case 'task.acknowledged':
+      s.acknowledged = true;
       return;
   }
 }

@@ -439,6 +439,20 @@ describe('approval', () => {
     expect((await api(`/api/tasks/${id}`)).json.status).toBe('cancelled');
   });
 
+  it('marks a cancelled task done without changing its outcome', async () => {
+    const { api } = await serve([call('note', { text: 'x' })]);
+    const id = (await api('/api/tasks', { body: { prompt: 'note it' } })).json.taskId;
+    await until(async () => (await api(`/api/tasks/${id}`)).json.status === 'waiting_approval');
+    await api(`/api/tasks/${id}/cancel`, { method: 'POST' });
+    expect((await api(`/api/tasks/${id}/done`, { method: 'POST' })).status).toBe(200);
+    const v = (await api(`/api/tasks/${id}`)).json;
+    expect(v.status).toBe('cancelled');
+    expect(v.acknowledged).toBe(true);
+    // Marking it again changes nothing.
+    expect((await api(`/api/tasks/${id}/done`, { method: 'POST' })).status).toBe(200);
+    expect((await api(`/api/tasks/${id}`)).json.seq).toBe(v.seq);
+  });
+
   it('answers a question and carries on', async () => {
     const { api } = await serve([call('ask_user', { question: 'Which?' }), done('Blue.')]);
     const id = (await api('/api/tasks', { body: { prompt: 'pick' } })).json.taskId;

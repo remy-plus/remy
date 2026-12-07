@@ -299,6 +299,22 @@ describe('reducer', () => {
     );
     expect(s.status).toBe('cancelled');
   });
+
+  it('acknowledges a finished task, keeping its outcome', () => {
+    const s = fold(
+      log(
+        created,
+        { type: 'task.finished', status: 'failed', reason: 'no' },
+        { type: 'task.acknowledged', by: 'u' },
+      ),
+    );
+    expect(s.status).toBe('failed');
+    expect(s.final?.status).toBe('failed');
+    expect(s.acknowledged).toBe(true);
+  });
+
+  it('refuses to acknowledge a task that is still open', () =>
+    expectInvalid(created, { type: 'task.acknowledged' }));
 });
 
 describe('discovered tools', () => {

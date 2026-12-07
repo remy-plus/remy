@@ -635,7 +635,7 @@ export function createServe(deps: ServeDeps) {
         if (method !== 'GET') return reply(405, undefined, { allow: 'GET' });
         return await stream(req, res, url, id, from);
       }
-      if (!['approve', 'answer', 'cancel', 'extend'].includes(action)) return reply(404);
+      if (!['approve', 'answer', 'cancel', 'done', 'extend'].includes(action)) return reply(404);
       if (method !== 'POST') return reply(405, undefined, { allow: 'POST' });
       if (!(await exists(id))) throw new HttpError(404, 'There is no such task.');
 
@@ -649,6 +649,12 @@ export function createServe(deps: ServeDeps) {
       if (action === 'cancel') {
         await bodyOf(req, z.object({}).passthrough(), true);
         await whenFree(() => runtime.cancel(id, by));
+        untrack(id);
+        return reply(200, { ok: true });
+      }
+      if (action === 'done') {
+        await bodyOf(req, z.object({}).passthrough(), true);
+        await whenFree(() => runtime.markDone(id, by));
         untrack(id);
         return reply(200, { ok: true });
       }

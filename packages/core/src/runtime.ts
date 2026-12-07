@@ -916,6 +916,20 @@ export function createRuntime(deps: RuntimeDeps): RemyRuntime {
         ]);
       });
     },
+
+    async markDone(taskId, by = 'user') {
+      await withLease(taskId, async ({ state, commit }) => {
+        const s = state();
+        if (s.acknowledged) return;
+        // An open task has not ended: it ends here as succeeded. A finished one keeps its outcome
+        // (a failed task did fail) and is only acknowledged, so no screen shows it again.
+        await commit([
+          s.final
+            ? { type: 'task.acknowledged', by }
+            : { type: 'task.finished', status: 'succeeded', reason: `Marked done by ${by}.` },
+        ]);
+      });
+    },
   };
   return self;
 }

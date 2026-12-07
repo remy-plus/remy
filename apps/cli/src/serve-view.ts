@@ -90,6 +90,7 @@ export function taskView(
     ...(s.pause && { pause: s.pause }),
     ...(s.held && { held: s.held }),
     ...(s.final && { final: { ...s.final, reason: plainReason(s.final.reason) } }),
+    ...(s.acknowledged && { acknowledged: true }),
     calls: Object.values(s.calls).map(callView),
     running: extra.running,
     ...(extra.outcome !== undefined && { outcome: plainOutcome(extra.outcome) }),

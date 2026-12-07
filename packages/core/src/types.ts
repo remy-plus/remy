@@ -261,7 +261,12 @@ export type Event =
    * instead of ending; `summary` says what is done and what waits.
    */
   | { type: 'approvals.held'; summary: string }
-  | { type: 'task.finished'; status: FinalStatus; answer?: string; reason?: string };
+  | { type: 'task.finished'; status: FinalStatus; answer?: string; reason?: string }
+  /**
+   * A finished task the person has dealt with: it keeps its outcome, but screens stop showing it
+   * as something that needs them. Only a terminal task can be acknowledged.
+   */
+  | { type: 'task.acknowledged'; by?: string };
 
 export type EventType = Event['type'];
 export type EventOf<T extends EventType> = Extract<Event, { type: T }>;
@@ -586,6 +591,11 @@ export interface Runtime {
   /** `pasted`: segments of the answer the user pasted. They are untrusted and taint the task. */
   answer(taskId: string, answer: string, pasted?: string[]): Promise<void>;
   cancel(taskId: string, by: string): Promise<void>;
+  /**
+   * The person is done with a task: an open task is finished as succeeded, and a terminal one is
+   * only acknowledged (its outcome never changes).
+   */
+  markDone(taskId: string, by?: string): Promise<void>;
   /**
    * Raises the limits of a paused task by these amounts (`wallMs` counts from now) and lets it run
    * again. Call `advance` afterwards.
