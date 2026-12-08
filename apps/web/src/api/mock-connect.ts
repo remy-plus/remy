@@ -586,6 +586,8 @@ export function createConnectMock(): Pick<
   | 'makeHookToken'
   | 'clearHookToken'
   | 'rotateWebhookToken'
+  | 'startWebhookListener'
+  | 'stopWebhookListener'
   | 'createSchedule'
   | 'brain'
   | 'updateNote'
@@ -609,6 +611,7 @@ export function createConnectMock(): Pick<
   };
   let nextNote = 1;
   let runs = 0;
+  let listening = false;
   const app = (id: string) => {
     const a = apps.find((x) => x.id === id);
     if (!a) throw new Error('There is no such app.');
@@ -778,6 +781,7 @@ export function createConnectMock(): Pick<
         timeline: clone(TIMELINE),
         webhooks: clone(webhooks),
         webhooksNote: 'listening on this machine only',
+        listener: { listening, host: '127.0.0.1', port: 7788 },
         away: 'Last night Remy ran 3 tasks, asked for 1 approval and spent £0.11.',
         runsOn: ['this machine', ...machines.map((m) => m.name)],
         policy: { trust: 'steady', stopAbove: '£0.50' },
@@ -839,6 +843,12 @@ export function createConnectMock(): Pick<
     },
     async rotateWebhookToken() {
       return { token: 'mock-shared-token-rotated' };
+    },
+    async startWebhookListener() {
+      listening = true;
+    },
+    async stopWebhookListener() {
+      listening = false;
     },
     async createSchedule(input: NewScheduleInput) {
       const id = `schedule_${schedules.length + 1}`;

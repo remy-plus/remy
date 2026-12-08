@@ -313,6 +313,21 @@ export function Schedules() {
       setRotating(false);
     }
   };
+  const toggleListener = async () => {
+    const was = data.listener.listening;
+    try {
+      if (was) await api.stopWebhookListener();
+      else await api.startWebhookListener();
+      await refresh();
+      setSaid({
+        text: was
+          ? 'Stopped listening. Calls to the webhook address are refused now.'
+          : 'Listening for webhook calls now.',
+      });
+    } catch (e) {
+      setSaid({ text: describeError(e, FALLBACK) });
+    }
+  };
   const toggleHook = async (w: Webhook, on: boolean) => {
     try {
       await api.setWebhookEnabled(w.id, on);
@@ -463,6 +478,16 @@ export function Schedules() {
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
           <Eyebrow id="hooks-h">Webhooks</Eyebrow>
           <span className={`${mono} text-[12px] text-muted`}>{data.webhooksNote}</span>
+        </div>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <span className={`${mono} text-[12px] text-muted`}>
+            {data.listener.listening
+              ? `Listening on http://${data.listener.host}:${data.listener.port}`
+              : 'Not listening for calls'}
+          </span>
+          <button type="button" className={quiet} onClick={toggleListener}>
+            {data.listener.listening ? 'Stop listening' : 'Start listening'}
+          </button>
         </div>
         {adding && <NewWebhook onCreated={refresh} onClose={() => setAdding(false)} />}
         {data.webhooks.length === 0 && !adding && (

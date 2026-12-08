@@ -2916,6 +2916,17 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
                 maxCostUsd: () => taskConfig(file, model.id, home).budget.maxCostUsd,
                 currency: () => webPrefs.get().currency,
                 rotateToken: () => rotateToken(home),
+                sharedToken: () => sharedToken(home),
+                isActive: async (taskId) => {
+                  try {
+                    return ['running', 'waiting_approval', 'waiting_user', 'paused'].includes(
+                      fold(await store.read(taskId)).status,
+                    );
+                  } catch {
+                    return true; // unreadable means "treat it as busy", the safe answer
+                  }
+                },
+                log: (line) => out(st.dim(line)),
               }),
             ],
           },

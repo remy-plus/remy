@@ -13,7 +13,7 @@ afterEach(async () => {
 
 const NOW = new Date('2026-11-08T10:00:00');
 
-async function start(showIn: Currency = USD) {
+async function start(showIn: Currency = USD, webhookPort = 7788) {
   let schedules: ReturnType<typeof openSchedules> | undefined;
   let hooks: ReturnType<typeof openHooks> | undefined;
   kit = await startKit((home) => {
@@ -23,11 +23,14 @@ async function start(showIn: Currency = USD) {
       createSchedulesMount({
         schedules,
         hooks,
-        webhookPort: 7788,
+        webhookPort,
         trust: () => 'steady',
         maxCostUsd: () => 2,
         currency: () => showIn,
         rotateToken: () => 'rotated-shared-token',
+        sharedToken: () => 'shared-token-for-tests',
+        isActive: async () => false,
+        log: () => {},
         now: () => NOW,
       }),
     ];
@@ -298,6 +301,34 @@ describe('webhook routes', () => {
     expect(rotated.json).toEqual({ token: 'rotated-shared-token' });
     expect((await kit.api('/api/webhooks/nope/token', { method: 'POST', body: {} })).status).toBe(
       404,
+    );
+  });
+
+  it('starts and stops the listener here, and a real call through it starts a task', async () => {
+    const { kit, hooks } = await start(USD, 0);
+    expect((await kit.api('/api/webhooks/listener')).json.listening).toBe(false);
+    // Nothing to listen for yet.
+    expect((await kit.api('/api/webhooks/listener', { method: 'POST', body: {} })).status).toBe(
+      400,
+    );
+    hooks.add('deploys', 'Check the deploy', NOW);
+    hooks.setEnabled(true);
+    const on = await kit.api('/api/webhooks/listener', { method: 'POST', body: {} });
+    expect(on.status).toBe(201);
+    expect(on.json.listening).toBe(true);
+    expect((await kit.api('/api/schedules')).json.listener.listening).toBe(true);
+
+    const call = await fetch(`http://127.0.0.1:${on.json.port}/hook/deploys`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer shared-token-for-tests' },
+      body: '{"event":"push"}',
+    });
+    expect(call.status).toBe(202);
+    const tasks = await kit.store.listTasks();
+    expect(tasks.some((t) => t.prompt.includes('[webhook deploys]'))).toBe(true);
+
+    expect((await kit.api('/api/webhooks/listener', { method: 'DELETE' })).json.listening).toBe(
+      false,
     );
   });
 

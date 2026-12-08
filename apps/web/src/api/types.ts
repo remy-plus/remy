@@ -499,6 +499,9 @@ export interface RemyApi {
   clearHookToken(name: string): Promise<void>;
   /** A new shared token. Returned once; every sender using the old one stops working. */
   rotateWebhookToken(): Promise<{ token: string }>;
+  /** Starts the webhook listener in the serve process (needs hooks on and at least one hook). */
+  startWebhookListener(): Promise<void>;
+  stopWebhookListener(): Promise<void>;
   removeWebhook(name: string): Promise<void>;
   createSchedule(input: NewScheduleInput): Promise<{ id: string }>;
   brain(): Promise<BrainData>;
@@ -699,6 +702,8 @@ export interface SchedulesData {
   timeline: { at: string; title: string; note?: string; soon?: boolean }[];
   webhooks: Webhook[];
   webhooksNote: string;
+  /** The webhook listener in the serve process (the daemon may hold the port instead). */
+  listener: { listening: boolean; host: string; port: number };
   away: string;
   /** For the new-schedule form. */
   runsOn: string[];

@@ -99,6 +99,7 @@ describe('Schedules', () => {
           timeline: [],
           webhooks: [],
           webhooksNote: 'listening on this machine only',
+          listener: { listening: false, host: '127.0.0.1', port: 7788 },
           away: 'Nothing ran while you were away.',
           runsOn: ['this machine'],
           policy: { trust: 'steady', stopAbove: '£0.50' },
@@ -210,6 +211,17 @@ describe('Webhooks', () => {
     expect(screen.queryByText('No webhook yet.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(await screen.findByText('No webhook yet.')).toBeTruthy();
+  });
+
+  it('starts and stops the listener, saying so', async () => {
+    open();
+    await screen.findByRole('region', { name: 'Webhooks' });
+    expect(screen.getByText('Not listening for calls')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start listening' }));
+    expect(await screen.findByText('Listening for webhook calls now.')).toBeTruthy();
+    expect(await screen.findByText(/Listening on http:\/\/127\.0\.0\.1:7788/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop listening' }));
+    expect(await screen.findByText(/Stopped listening/)).toBeTruthy();
   });
 
   it('sends a test call and makes a hook-only token, each said once', async () => {

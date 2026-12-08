@@ -9,6 +9,11 @@
 //   POST   /api/webhooks                 {name, prompt}  add one (HookStore.add checks it, as the CLI does) -> 201
 //   DELETE /api/webhooks/:name           remove it -> 204
 //   POST   /api/webhooks/:name/enabled   {enabled}
+//   POST   /api/webhooks/:name/test      {data?}  run it once, under the listener's own rules
+//   POST   /api/webhooks/:name/token     -> {token}  a token that opens only this hook (shown once)
+//   DELETE /api/webhooks/:name/token     back to the shared token
+//   POST   /api/webhooks/token/rotate    -> {token}  a new shared token (the old one stops)
+//   GET|POST|DELETE /api/webhooks/listener   the listener in this process: shown, started, stopped
 //
 // A schedule grants nothing: each run is an ordinary background task with ordinary approvals.
 // Webhooks have one switch for all hooks (the CLI's `remy webhook enable`), so the per-hook switch
@@ -27,7 +32,9 @@ import {
   methodNotAllowed,
   ok,
 } from './serve-mount.ts';
+import { LOOPBACK } from './webhook-bind.ts';
 import { BODY_MAX_BYTES, webhookPrompt } from './webhook-payload.ts';
+import { type Listening, listenWebhook } from './webhook-server.ts';
 import type { Hook, HookStore } from './webhook-store.ts';
 import { newToken, sha256Hex } from './webhook-token.ts';
 
@@ -48,6 +55,12 @@ export interface SchedulesMountDeps {
   currency(): Currency;
   /** Makes a new shared webhook token and returns it; the old one stops working at once. */
   rotateToken(): string;
+  /** The shared webhook token, made on first use. */
+  sharedToken(): string;
+  /** Whether a task is still going or waiting for the user. */
+  isActive(id: string): Promise<boolean>;
+  /** One line for the serve terminal (the listener's calls). */
+  log(line: string): void;
   now?: () => Date;
 }
 
@@ -76,6 +89,13 @@ const sentence = (t: string, max: number) => {
 export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
   const { schedules, hooks } = deps;
   const now = deps.now ?? (() => new Date());
+  /** The webhook listener this process started, if any (remy daemon may hold the port instead). */
+  let listener: Listening | undefined;
+  const listenerView = () => ({
+    listening: Boolean(listener),
+    host: LOOPBACK,
+    port: listener?.port ?? deps.webhookPort,
+  });
 
   const item = (s: Schedule) => {
     const watching = /^when .+ changes$/i.test(s.when.trim());
@@ -127,6 +147,7 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
       timeline: upcoming,
       webhooks: webhooks(),
       webhooksNote: webhooksNote(),
+      listener: listenerView(),
       away: recent.length
         ? `${recent.length} scheduled ${recent.length === 1 ? 'run' : 'runs'} started in the last day.`
         : 'No scheduled runs started in the last day.',
@@ -158,6 +179,49 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
           const text = e instanceof Error ? e.message : 'That webhook was not saved.';
           throw new HttpFail(text.startsWith('There is already') ? 409 : 400, text);
         }
+      }
+      // The listener in this process: started, stopped and shown here (the daemon may hold the
+      // port instead, in which case starting one here is honestly refused as in use).
+      if (parts.length === 2 && id === 'listener') {
+        if (method === 'GET') return ok(listenerView());
+        if (method === 'DELETE') {
+          const was = listener;
+          listener = undefined;
+          await was?.close();
+          return ok({ listening: false });
+        }
+        if (method !== 'POST') return methodNotAllowed('GET', 'POST', 'DELETE');
+        await jsonBody(req, z.object({}).strict(), true);
+        if (listener) return ok(listenerView());
+        if (!hooks.enabled() || !hooks.list().length)
+          throw new HttpFail(400, 'Add a webhook and turn webhooks on first.');
+        try {
+          listener = await listenWebhook(
+            {
+              hook: (name) => hooks.get(name),
+              sharedToken: () => deps.sharedToken(),
+              start: async (hook, payload) => {
+                const { prompt, data } = webhookPrompt(hook, payload);
+                const { taskId } = await startWebhookTask(prompt, data);
+                return taskId;
+              },
+              isActive: (taskId) => deps.isActive(taskId),
+              log: (line) => deps.log(line),
+            },
+            { host: LOOPBACK, port: deps.webhookPort },
+          );
+        } catch (e) {
+          const inUse = (e as NodeJS.ErrnoException).code === 'EADDRINUSE';
+          throw new HttpFail(
+            inUse ? 409 : 502,
+            inUse
+              ? `Port ${deps.webhookPort} is already in use. The daemon or another remy webhook start may be listening there.`
+              : `The webhook listener did not start: ${e instanceof Error ? e.message : String(e)}`,
+          );
+        }
+        // It must never keep the process alive on its own: remy serve does that.
+        listener.server.unref();
+        return ok(listenerView(), 201);
       }
       if (parts.length === 2) {
         if (method !== 'DELETE') return methodNotAllowed('DELETE');

@@ -264,6 +264,8 @@ export function createHttpApi(opts: {
     clearHookToken: (name) => send('DELETE', `/api/webhooks/${encodeURIComponent(name)}/token`),
     rotateWebhookToken: () =>
       json<{ token: string }>('/api/webhooks/token/rotate', { method: 'POST', body: '{}' }),
+    startWebhookListener: () => post('/api/webhooks/listener'),
+    stopWebhookListener: () => send('DELETE', '/api/webhooks/listener'),
     // The server runs on this machine in its own time zone, so only the text and the phrase go.
     createSchedule: (s) =>
       json<{ id: string }>('/api/schedules', {
