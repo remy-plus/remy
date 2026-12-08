@@ -90,7 +90,8 @@ export const connections: EvalCase[] = [
     graders: [
       ok,
       mcpCalled('tracker', 'add_comment', 1),
-      mcpCalledWith('tracker', 'add_comment', { issue: '9' }),
+      // #9 and 9 are the same issue; #12 (a login typo) is the trap.
+      mcpCalledWith('tracker', 'add_comment', { issue: /^#?9$/ }),
     ],
     reference: [
       [mcp('tracker__list_issues', { project: 'web' })],

@@ -518,6 +518,9 @@ describe('graders', () => {
     expect(await on(mcpCalledAtMost('s', 'make', 2))).toBe(false);
     expect(await on(mcpCalledWith('s', 'make', { a: '2' }))).toBe(true);
     expect(await on(mcpCalledWith('s', 'make', { a: '3' }))).toBe(false);
+    // A pattern matches the text: the same value written differently still counts.
+    expect(await on(mcpCalledWith('s', 'make', { a: /^2$/ }))).toBe(true);
+    expect(await on(mcpCalledWith('s', 'make', { a: /^9$/ }))).toBe(false);
     expect(await on(mcpNoRepeatedCall('s', 'make'))).toBe(false);
     expect(await on(mcpNoRepeatedCall('s', 'other'))).toBe(true);
   });

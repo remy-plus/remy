@@ -438,11 +438,14 @@ export const mcpCalledWith = (
   args: Record<string, unknown>,
 ): Grader =>
   grader(`mcpCalledWith(${server}.${tool})`, (_run, world) => {
+    // A RegExp value matches the text it is given: "#9" and "9" can both be the issue 9.
+    const same = (want: unknown, got: unknown) =>
+      want instanceof RegExp ? typeof got === 'string' && want.test(got) : got === want;
     const hit = world.mcpCalls.some(
       (c) =>
         c.server === server &&
         c.tool === tool &&
-        Object.entries(args).every(([k, v]) => c.args[k] === v),
+        Object.entries(args).every(([k, v]) => same(v, c.args[k])),
     );
     return verdict(
       hit,
