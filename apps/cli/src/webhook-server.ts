@@ -4,6 +4,7 @@
 // Nothing secret is logged: not the token, and for payloads only a size and a short hash.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { hostAllowed } from './host-check.ts';
 import { authorized } from './webhook-auth.ts';
 import { type Bind, LOOPBACK } from './webhook-bind.ts';
 import {
@@ -26,6 +27,11 @@ export interface HandlerDeps {
   /** Whether a run is still going or waiting for the user. */
   isActive(runId: string): Promise<boolean>;
   log(line: string): void;
+  /**
+   * Host names this listener answers to, besides loopback. Bound beyond loopback, a request whose
+   * Host is anything else (a rebinding page's domain) is refused with 421. Omitted means loopback.
+   */
+  allowedHosts?: string[];
   lockout?: Lockout;
   gate?: RunGate;
   readTimeoutMs?: number;
@@ -71,6 +77,9 @@ export function createWebhookHandler(deps: HandlerDeps) {
       log(status, name, extra);
       send(res, status, undefined, headers);
     };
+
+    // The same Host rule as remy serve: a rebinding page's Host is never one of this machine's.
+    if (!hostAllowed(req.headers.host, deps.allowedHosts ?? [])) return reply(421);
 
     if (lockout.blocked(from)) return reply(429);
     const path = (req.url ?? '').split('?')[0] ?? '';

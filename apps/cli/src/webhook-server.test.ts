@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRunGate } from './webhook-limits.ts';
 import { createLockout } from './webhook-lockout.ts';
@@ -58,6 +59,34 @@ describe('webhook server', () => {
     await setup();
     expect(listening?.host).toBe('127.0.0.1');
     expect(listening?.port).toBeGreaterThan(0);
+  });
+
+  it('refuses a Host it does not answer to, when it is told which ones', async () => {
+    const { post, url } = await setup({ allowedHosts: ['192.168.1.20'] });
+    // Loopback is always fine.
+    expect((await post('/hook/deploys', { token: TOKEN })).status).toBe(202);
+    const withHost = (host: string) =>
+      new Promise<number>((resolve) => {
+        const u = new URL(url('/hook/deploys'));
+        const req = request(
+          {
+            host: u.hostname,
+            port: u.port,
+            path: '/hook/deploys',
+            method: 'POST',
+            headers: {
+              host,
+              authorization: `Bearer ${TOKEN}`,
+              'content-type': 'application/json',
+            },
+          },
+          (res) => resolve(res.statusCode ?? 0),
+        );
+        req.end('{}');
+      });
+    // The machine's own address is fine; a rebinding page's domain is not.
+    expect(await withHost('192.168.1.20:7788')).toBe(202);
+    expect(await withHost('evil.example:7788')).toBe(421);
   });
 
   it('answers 202 with a run id only', async () => {

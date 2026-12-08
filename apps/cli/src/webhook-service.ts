@@ -2,7 +2,9 @@
 // token, the bind check, and a way to start a run in a separate process with the payload on stdin
 // (never on a command line, where other users of the machine could read it).
 import { execFile } from 'node:child_process';
+import { hostname, networkInterfaces } from 'node:os';
 import type { EntryPoint } from './background.ts';
+import { ownHosts } from './host-check.ts';
 import { type Bind, resolveBind } from './webhook-bind.ts';
 import { type Listening, listenWebhook } from './webhook-server.ts';
 import { type Hook, openHooks } from './webhook-store.ts';
@@ -58,6 +60,9 @@ export async function startWebhooks(p: {
       start: p.start,
       isActive: p.isActive,
       log: p.log,
+      // Bound to every interface (or one of them), the listener answers to this machine's own
+      // names only: a rebinding page's Host is never one of them.
+      allowedHosts: ownHosts(bind.host, networkInterfaces(), hostname()),
     },
     bind,
   );
