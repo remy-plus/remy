@@ -123,11 +123,9 @@ export function createWebhookHandler(deps: HandlerDeps) {
         send(res, 202, { run });
       } catch (e) {
         gate.release(name);
-        reply(
-          500,
-          name,
-          ` ${facts.bytes} bytes sha256:${facts.hash} did not start: ${e instanceof Error ? e.message : 'error'}`,
-        );
+        // The exception text may hold a path or an address; one clipped line is enough to debug.
+        const why = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 200);
+        reply(500, name, ` ${facts.bytes} bytes sha256:${facts.hash} did not start: ${why}`);
       }
     } finally {
       starting--;

@@ -452,10 +452,11 @@ export function createConnectMount(deps: ConnectMountDeps): Mount {
         limit: SEARCH_MAX,
         ...(deps.registryFetch && { fetch: deps.registryFetch }),
       });
-    } catch (e) {
+    } catch {
+      // The registry's own failure text can hold addresses and internals; the person gets one sentence.
       throw new HttpFail(
         502,
-        e instanceof Error ? e.message : 'The app registry could not be reached.',
+        'The app registry could not be reached. Check this machine is online, then try again.',
       );
     }
     searched.set(key, { at: Date.now(), apps });
@@ -485,8 +486,9 @@ export function createConnectMount(deps: ConnectMountDeps): Mount {
       fail = rej;
     });
     void signIn(name, { noBrowser: true, onUrl: (link) => give(link) }).then(
-      (line) => fail(new Error(line)),
-      (e: unknown) => fail(e instanceof Error ? e : new Error(String(e))),
+      // The line is written for the person and already redacted; an exception is neither.
+      (line) => fail(Object.assign(new Error(line), { name: 'SignInLine' })),
+      () => fail(new Error('The sign-in stopped unexpectedly.')),
     );
     const late = new Promise<never>((_, rej) => {
       const t = setTimeout(
@@ -506,7 +508,14 @@ export function createConnectMount(deps: ConnectMountDeps): Mount {
         note: 'Open this on the computer running Remy: the sign-in comes back to that computer. This page shows the app as connected when it is done.',
       };
     } catch (e) {
-      throw new HttpFail(502, e instanceof Error ? e.message : 'The sign-in did not start.');
+      // A signIn line for the person is kept as it is (it is redacted already); an unexpected
+      // exception is not, so it becomes one plain sentence.
+      const line = e instanceof Error && e.name === 'SignInLine' ? e.message : undefined;
+      throw new HttpFail(
+        502,
+        line ??
+          'The sign-in stopped unexpectedly. Try again, or run remy connect auth in the terminal.',
+      );
     }
   }
 

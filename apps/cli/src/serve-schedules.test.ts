@@ -53,6 +53,13 @@ describe('schedule routes', () => {
       ['DELETE', '/api/schedules/sched_1'],
       ['GET', '/api/webhooks'],
       ['POST', '/api/webhooks/x/enabled'],
+      ['POST', '/api/webhooks/x/test'],
+      ['POST', '/api/webhooks/x/token'],
+      ['DELETE', '/api/webhooks/x/token'],
+      ['POST', '/api/webhooks/token/rotate'],
+      ['GET', '/api/webhooks/listener'],
+      ['POST', '/api/webhooks/listener'],
+      ['DELETE', '/api/webhooks/listener'],
     ] as const)
       expect((await kit.api(path, { method, token: null })).status).toBe(401);
   });

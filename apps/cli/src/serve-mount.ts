@@ -39,8 +39,8 @@ export class HttpFail extends Error {
   }
 }
 
-/** Ids in a path: the same rule the task routes use. */
-export const ID_RE = /^[A-Za-z0-9_.: -]{1,100}$/;
+/** Ids in a path: letters, digits, `_ . : -`. No spaces, and never `.` or `..` as a path. */
+export const ID_RE = /^[\w.:-]{1,100}$/;
 
 export const ok = (body: unknown = { ok: true }, status = 200): MountReply => ({ status, body });
 export const methodNotAllowed = (...allow: string[]): MountReply => ({
@@ -88,6 +88,7 @@ export function guard(mount: Mount): Mount {
 
 /** An id from the path, or a 404. */
 export function idOf(raw: string | undefined): string {
-  if (raw === undefined || !ID_RE.test(raw)) throw new HttpFail(404, 'There is no such item.');
+  if (raw === undefined || !ID_RE.test(raw) || raw === '.' || raw === '..')
+    throw new HttpFail(404, 'There is no such item.');
   return raw;
 }

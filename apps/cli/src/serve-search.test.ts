@@ -61,7 +61,16 @@ describe('/api/search', () => {
 
   it('needs the token', async () => {
     const kit = await start();
-    expect((await kit.api('/api/search', { token: null })).status).toBe(401);
+    for (const [method, path] of [
+      ['GET', '/api/search'],
+      ['PUT', '/api/search'],
+      ['POST', '/api/search/test'],
+      ['POST', '/api/search/key'],
+    ] as const)
+      expect(
+        (await kit.api(path, { method, token: null, ...(method !== 'GET' && { body: {} }) }))
+          .status,
+      ).toBe(401);
   });
 
   it('saves a preference and takes it back with auto', async () => {

@@ -212,11 +212,15 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
           );
         } catch (e) {
           const inUse = (e as NodeJS.ErrnoException).code === 'EADDRINUSE';
+          if (!inUse)
+            deps.log(
+              `webhook listener did not start: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`,
+            );
           throw new HttpFail(
             inUse ? 409 : 502,
             inUse
               ? `Port ${deps.webhookPort} is already in use. The daemon or another remy webhook start may be listening there.`
-              : `The webhook listener did not start: ${e instanceof Error ? e.message : String(e)}`,
+              : 'The webhook listener did not start. Try again, or run remy webhook start in the terminal.',
           );
         }
         // It must never keep the process alive on its own: remy serve does that.

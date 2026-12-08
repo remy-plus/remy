@@ -412,7 +412,13 @@ export function createServe(deps: ServeDeps) {
   ): Promise<T> {
     const body = await readBody(req, SERVE_BODY_MAX, SERVE_READ_TIMEOUT_MS);
     if (!body.ok) throw new HttpError(body.status, `Request ${body.reason}.`);
-    if (optional && !body.text.trim()) return schema.parse({});
+    if (optional && !body.text.trim()) {
+      // An empty body is allowed; a schema that needs fields says so as a 400, not a crash.
+      const empty = schema.safeParse({});
+      if (!empty.success)
+        throw new HttpError(400, 'The body does not match: check the field names and types.');
+      return empty.data;
+    }
     let json: unknown;
     try {
       json = JSON.parse(body.text);
@@ -543,7 +549,13 @@ export function createServe(deps: ServeDeps) {
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const from = req.socket.remoteAddress ?? 'unknown';
-    const url = new URL(req.url ?? '/', 'http://localhost');
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      deps.log(`serve 400 unreadable request from ${from}`);
+      return send(res, 400, { error: 'That request could not be read.' });
+    }
     const path = url.pathname;
     const method = req.method ?? 'GET';
     const reply = (status: number, body?: unknown, headers?: Record<string, string>) => {
@@ -670,19 +682,19 @@ export function createServe(deps: ServeDeps) {
         return reply(200, { ok: true });
       }
       if (action === 'cancel') {
-        await bodyOf(req, z.object({}).passthrough(), true);
+        await bodyOf(req, z.object({}).strict(), true);
         await whenFree(() => runtime.cancel(id, by));
         untrack(id);
         return reply(200, { ok: true });
       }
       if (action === 'done') {
-        await bodyOf(req, z.object({}).passthrough(), true);
+        await bodyOf(req, z.object({}).strict(), true);
         await whenFree(() => runtime.markDone(id, by));
         untrack(id);
         return reply(200, { ok: true });
       }
       if (action === 'resume') {
-        await bodyOf(req, z.object({}).passthrough(), true);
+        await bodyOf(req, z.object({}).strict(), true);
         // The terminal's `remy resume`: pick up a task this server is not running (after a
         // restart, or one started elsewhere) and carry on from its events.
         const state = fold(await store.read(id));

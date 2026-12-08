@@ -29,6 +29,9 @@ describe('/api/approvals', () => {
   it('needs the token', async () => {
     const kit = await start();
     expect((await kit.api('/api/approvals', { token: null })).status).toBe(401);
+    expect(
+      (await kit.api('/api/approvals/write_file', { method: 'DELETE', token: null })).status,
+    ).toBe(401);
   });
 
   it('removes one entry by name, and a name with a slash in it', async () => {

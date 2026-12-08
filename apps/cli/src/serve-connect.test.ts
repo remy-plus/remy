@@ -75,6 +75,8 @@ describe('auth and ids', () => {
       ['POST', '/api/connections'],
       ['DELETE', '/api/connections/github'],
       ['POST', '/api/connections/github/permissions'],
+      ['POST', '/api/connections/github/auth'],
+      ['GET', '/api/connections/search?q=x'],
       ['GET', '/api/catalog'],
       ['POST', '/api/machines/test'],
       ['POST', '/api/machines'],
