@@ -20,7 +20,7 @@ import {
 type Selected = { kind: 'app'; id: string } | { kind: 'machine'; name: string };
 
 /** A change, said beside the thing it changed: the row that acted, or the panel that did. */
-type Said = { text: string; at: 'row' | 'panel' | 'machines'; id: string };
+type Said = { text: string; at: 'row' | 'panel' | 'machines'; id: string; url?: string };
 
 const STATUS: Record<ConnectedApp['status'], string> = {
   connected: 'Connected',
@@ -58,6 +58,22 @@ export function Connections() {
   };
   const saidAt = (at: Said['at'], id: string | undefined) =>
     said && said.at === at && said.id === id ? said.text : undefined;
+  const saidUrl = (at: Said['at'], id: string | undefined) =>
+    said && said.at === at && said.id === id ? said.url : undefined;
+  /** Starts the sign-in and shows its link: the flow finishes on the machine running Remy. */
+  const signIn = async (a: ConnectedApp) => {
+    try {
+      const { url } = await api.signInApp(a.id);
+      setSaid({
+        at: 'row',
+        id: a.id,
+        text: 'Open this link on the computer running Remy to finish signing in:',
+        url,
+      });
+    } catch (e) {
+      setSaid({ at: 'row', id: a.id, text: describeError(e, FALLBACK) });
+    }
+  };
   const askedApp = asking?.kind === 'app' ? data.apps.find((a) => a.id === asking.id) : undefined;
   const askTitle =
     asking?.kind === 'machine'
@@ -148,13 +164,12 @@ export function Connections() {
                 app={a}
                 selected={current?.kind === 'app' && current.id === a.id}
                 said={saidAt('row', a.id)}
+                saidUrl={saidUrl('row', a.id)}
                 onManage={() => {
                   setSelected({ kind: 'app', id: a.id });
                   revealAside();
                 }}
-                onSignIn={() =>
-                  act(() => api.signInApp(a.id), `${a.name} is connected.`, 'row', a.id)
-                }
+                onSignIn={() => void signIn(a)}
               />
             ))}
           </ul>
@@ -243,12 +258,15 @@ function AppRow({
   app,
   selected,
   said,
+  saidUrl,
   onManage,
   onSignIn,
 }: {
   app: ConnectedApp;
   selected: boolean;
   said: string | undefined;
+  /** The sign-in link to open on the machine running Remy. */
+  saidUrl: string | undefined;
   onManage: () => void;
   onSignIn: () => void;
 }) {
@@ -266,7 +284,12 @@ function AppRow({
         <p className="m-0 mt-1 text-[14px] text-muted">{app.blurb}</p>
         {said && (
           <p role="status" className="m-0 mt-1 text-[13px] text-text">
-            {said}
+            {said}{' '}
+            {saidUrl && (
+              <a className="break-all underline" href={saidUrl} target="_blank" rel="noreferrer">
+                {saidUrl}
+              </a>
+            )}
           </p>
         )}
       </div>

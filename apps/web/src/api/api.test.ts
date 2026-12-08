@@ -304,9 +304,13 @@ describe('http adapter', () => {
       });
     });
 
-    it('says what is done in the terminal, for sign-in and suggestions', async () => {
-      const { api } = stub();
-      await expect(api.signInApp('slack')).rejects.toThrow('remy connect auth');
+    it('starts an app sign-in through the server, and says suggestions are not connected', async () => {
+      const { api, last } = stub({ url: 'https://app.example/authorize', note: 'Open it here.' });
+      expect(await api.signInApp('slack')).toEqual({
+        url: 'https://app.example/authorize',
+        note: 'Open it here.',
+      });
+      expect(last()).toMatchObject({ url: '/api/connections/slack/auth', method: 'POST' });
       await expect(api.resolveSuggestion(true)).rejects.toBeInstanceOf(ApiError);
     });
   });
@@ -376,9 +380,8 @@ describe('http adapter, home to settings', () => {
     expect(note.last().url).toBe('/api/notifications/test');
   });
 
-  it('still says the two methods with no server source are not connected', async () => {
+  it('still says the one method with no server source is not connected', async () => {
     const { api } = stub();
-    await expect(api.signInApp('slack')).rejects.toMatchObject({ status: 501 });
     await expect(api.resolveSuggestion(true)).rejects.toMatchObject({ status: 501 });
   });
 });

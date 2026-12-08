@@ -630,9 +630,11 @@ export function createConnectMock(): Pick<
       delete a.statusNote;
     },
     async signInApp(appId) {
-      const a = app(appId);
-      a.status = 'connected';
-      a.blurb = a.id === 'slack' ? 'Read channels, post with approval' : a.blurb;
+      app(appId);
+      return {
+        url: `https://signin.example.test/${appId}?state=demo`,
+        note: 'Open this on the computer running Remy.',
+      };
     },
     appCatalog: () => wait(clone(CATALOG)),
     searchApps: (query) => {

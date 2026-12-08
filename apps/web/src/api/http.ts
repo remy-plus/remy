@@ -84,11 +84,6 @@ const NOT_YET = 'Not connected to a server yet';
 const no = () => Promise.reject(new ApiError(501, NOT_YET));
 /** Still mock only: the server has no route for these. */
 const notAvailable = {
-  // Signing in to an app happens in a browser window on the machine Remy runs on.
-  signInApp: () =>
-    Promise.reject(
-      new ApiError(501, 'Signing in is done in the terminal: run remy connect auth <name>.'),
-    ),
   // The CLI never suggests skills, so the list says `suggestion: null` and this is never called.
   resolveSuggestion: no,
 } satisfies Partial<RemyApi>;
@@ -205,6 +200,11 @@ export function createHttpApi(opts: {
     removeStandingApproval: (tool) =>
       send('DELETE', `/api/approvals/${tool.split('/').map(encodeURIComponent).join('/')}`),
     disconnectApp: (appId) => send('DELETE', `/api/connections/${encodeURIComponent(appId)}`),
+    signInApp: (appId) =>
+      json<{ url: string; note?: string }>(`/api/connections/${encodeURIComponent(appId)}/auth`, {
+        method: 'POST',
+        body: '{}',
+      }),
     async appCatalog() {
       return (await json<{ apps: CatalogApp[] }>('/api/catalog')).apps;
     },

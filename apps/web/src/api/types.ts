@@ -461,7 +461,8 @@ export interface RemyApi {
   removeStandingApproval(tool: string): Promise<void>;
   disconnectApp(appId: string): Promise<void>;
   removeMachine(name: string): Promise<void>;
-  signInApp(appId: string): Promise<void>;
+  /** Starts the app's browser sign-in and returns the link to open on the machine running Remy. */
+  signInApp(appId: string): Promise<{ url: string; note?: string }>;
   appCatalog(): Promise<CatalogApp[]>;
   /** What the official registry has for these words. Read-only: it adds nothing. */
   searchApps(query: string): Promise<RegistrySearch>;

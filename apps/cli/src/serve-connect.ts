@@ -6,6 +6,7 @@
 //   POST   /api/connections                 connect a catalog entry, or a URL server by address
 //   DELETE /api/connections/:id             disconnect (forget) a saved server
 //   POST   /api/connections/:id/permissions {permissionId, on}
+//   POST   /api/connections/:id/auth        start a browser sign-in -> {url, note}
 //   GET    /api/catalog                     the entries that can be connected from here
 //   POST   /api/machines/test | POST /api/machines | DELETE /api/machines/:name
 //
@@ -58,7 +59,7 @@ export interface ConnectMountDeps {
   /** `mcpServers` of remy.config.json, read afresh on each call. */
   fromConfig(): Record<string, McpServerConfig>;
   /** What the running process knows about its servers; absent when connections are off. */
-  host?: Pick<McpHost, 'list' | 'toolNames'> & Partial<Pick<McpHost, 'start'>>;
+  host?: Pick<McpHost, 'list' | 'toolNames'> & Partial<Pick<McpHost, 'start' | 'signIn'>>;
   secrets: SecretStore;
   /** `computers` of remy.config.json. */
   computers(): ComputerConfig[];
@@ -462,6 +463,53 @@ export function createConnectMount(deps: ConnectMountDeps): Mount {
     return ok({ apps: apps.map(searchRow), note: SEARCH_NOTE });
   }
 
+  /** How long to wait for the sign-in link before giving up on this request. */
+  const AUTH_URL_WAIT_MS = 20_000;
+
+  /**
+   * Starts the browser sign-in and gives back its link. The flow keeps running here, so the link
+   * must be opened in a browser on this machine: the OAuth callback comes back to a listener on
+   * this machine's loopback address.
+   */
+  async function startAuth(name: string): Promise<{ url: string; note: string }> {
+    const signIn = deps.host?.signIn;
+    if (!signIn)
+      throw new HttpFail(
+        400,
+        `Signing in to ${name} is done in the terminal: run remy connect auth ${name}.`,
+      );
+    let give: (url: string) => void = () => {};
+    let fail: (e: Error) => void = () => {};
+    const url = new Promise<string>((res, rej) => {
+      give = res;
+      fail = rej;
+    });
+    void signIn(name, { noBrowser: true, onUrl: (link) => give(link) }).then(
+      (line) => fail(new Error(line)),
+      (e: unknown) => fail(e instanceof Error ? e : new Error(String(e))),
+    );
+    const late = new Promise<never>((_, rej) => {
+      const t = setTimeout(
+        () =>
+          rej(
+            new Error(
+              'The sign-in link did not arrive. Try again, or run remy connect auth in the terminal.',
+            ),
+          ),
+        AUTH_URL_WAIT_MS,
+      );
+      t.unref?.();
+    });
+    try {
+      return {
+        url: await Promise.race([url, late]),
+        note: 'Open this on the computer running Remy: the sign-in comes back to that computer. This page shows the app as connected when it is done.',
+      };
+    } catch (e) {
+      throw new HttpFail(502, e instanceof Error ? e.message : 'The sign-in did not start.');
+    }
+  }
+
   function removeMachine(name: string) {
     const list = machinesOf();
     if (!list.some((c) => c.name === name)) throw new HttpFail(404, 'There is no such machine.');
@@ -499,6 +547,11 @@ export function createConnectMount(deps: ConnectMountDeps): Mount {
       if (parts.length === 3 && action === 'permissions') {
         if (method !== 'POST') return methodNotAllowed('POST');
         return await setPermission(idOf(id), req);
+      }
+      if (parts.length === 3 && action === 'auth') {
+        if (method !== 'POST') return methodNotAllowed('POST');
+        await jsonBody(req, z.object({}).strict(), true);
+        return ok(await startAuth(idOf(id)));
       }
       return undefined;
     }

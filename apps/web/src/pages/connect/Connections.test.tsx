@@ -150,17 +150,25 @@ describe('Connections', () => {
     expect(removed).toEqual(['home-server']);
   });
 
-  it('disconnects and signs in, saying so beside the app it changed', async () => {
+  it('disconnects and starts a sign-in, saying so beside the app it changed', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Disconnect Gmail' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
     expect(await screen.findByText('Gmail is disconnected.')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Connect Gmail' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in to Slack' }));
-    expect(await screen.findByRole('button', { name: 'Manage Slack' })).toBeTruthy();
-    // The success line sits in the Slack row, not in the panel about another app.
+    // The link to finish the sign-in sits in the Slack row, not in the panel about another app.
     const apps = screen.getByRole('region', { name: 'Apps' });
-    expect(within(apps).getByText('Slack is connected.')).toBeTruthy();
+    expect(
+      await within(apps).findByText(
+        'Open this link on the computer running Remy to finish signing in:',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(apps)
+        .getByRole('link', { name: 'https://signin.example.test/slack?state=demo' })
+        .getAttribute('href'),
+    ).toBe('https://signin.example.test/slack?state=demo');
   });
 
   it('says which status stopped a change, in the server’s own words', async () => {

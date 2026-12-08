@@ -24,6 +24,10 @@ interface Setup {
   exec?: Exec;
   resolve?: (host: string) => Promise<string[]>;
   registryFetch?: typeof fetch;
+  signIn?: (
+    name: string,
+    hooks: { onUrl?: (url: string, opened: boolean) => void },
+  ) => Promise<string>;
 }
 
 async function start(s: Setup = {}) {
@@ -42,6 +46,7 @@ async function start(s: Setup = {}) {
           calls.started.push(n);
           return '';
         },
+        ...(s.signIn && { signIn: (n, hooks) => s.signIn?.(n, hooks) ?? Promise.resolve('') }),
       },
       secrets: openSecretStore({ home, platform: 'linux' }),
       computers: () => machines,
@@ -215,6 +220,39 @@ describe('permissions', () => {
 });
 
 describe('GET /api/catalog and connecting a catalog entry', () => {
+  it('starts a sign-in and hands back its link, to open on this machine', async () => {
+    const asked: string[] = [];
+    const { kit } = await start({
+      signIn: async (name, hooks) => {
+        asked.push(name);
+        hooks.onUrl?.('https://app.example.test/authorize?state=x', false);
+        return `Signed in to ${name}.`;
+      },
+    });
+    const r = await kit.api('/api/connections/slack/auth', { method: 'POST', body: {} });
+    expect(r.status).toBe(200);
+    expect(r.json.url).toBe('https://app.example.test/authorize?state=x');
+    expect(r.json.note).toContain('computer running Remy');
+    expect(asked).toEqual(['slack']);
+  });
+
+  it('says why a sign-in failed, and that the terminal can do it when it cannot', async () => {
+    const failing = await start({
+      signIn: async () => 'slack is not a remote server, so there is nothing to sign in to.',
+    });
+    const r = await failing.kit.api('/api/connections/slack/auth', {
+      method: 'POST',
+      body: {},
+    });
+    expect(r.status).toBe(502);
+    expect(r.json.error).toBe('slack is not a remote server, so there is nothing to sign in to.');
+
+    const none = await start();
+    const n = await none.kit.api('/api/connections/slack/auth', { method: 'POST', body: {} });
+    expect(n.status).toBe(400);
+    expect(n.json.error).toContain('remy connect auth slack');
+  });
+
   it('lists only entries that need nothing but a yes', async () => {
     const { kit } = await start();
     const r = await kit.api('/api/catalog');
