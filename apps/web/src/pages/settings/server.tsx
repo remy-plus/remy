@@ -76,11 +76,14 @@ function Server({ data }: { data: SettingsData }) {
           </p>
         )}
       </Row>
-      <Row title="Last sign-ins" help="Browsers and phones that used the token.">
+      <Row
+        title="Last sign-ins"
+        help="Browsers and phones that signed in from a link (the code remy serve prints, or the phone QR code)."
+      >
         {data.server.lastSignIns.length === 0 ? (
           <p className="m-0 max-w-[520px] text-[15px] leading-relaxed text-muted">
-            Nothing has signed in yet. Open the address above on your phone and enter the token to
-            add it here.
+            No browser has signed in from a link yet. On the machine that runs Remy, open the link
+            remy serve prints, or scan the phone code with your phone.
           </p>
         ) : (
           <ul className="m-0 p-0">

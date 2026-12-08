@@ -18,26 +18,60 @@ export function serveTokenHash(home: string): string | undefined {
 
 const sessionsOf = (home: string) => join(home, 'serve-sessions.json');
 const MAX_SESSIONS = 10;
+const HASH = /^[a-f0-9]{64}$/;
 
-/** Hashes of the session tokens given out by one-time sign-in links. */
-export function sessionHashes(home: string): string[] {
+/** One browser session made from a sign-in link: only its hash, plus when and from where. */
+export interface SessionRecord {
+  hash: string;
+  /** ISO time, or '' for a session saved before this was recorded. */
+  at: string;
+  where?: string;
+}
+
+/**
+ * Every session, oldest first. The file holds records now and held bare hashes before; both are
+ * read, so an upgrade does not sign anyone out.
+ */
+export function sessionRecords(home: string): SessionRecord[] {
   try {
     const list: unknown = JSON.parse(readFileSync(sessionsOf(home), 'utf8'));
-    return Array.isArray(list)
-      ? list.filter((h): h is string => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h))
-      : [];
+    if (!Array.isArray(list)) return [];
+    const out: SessionRecord[] = [];
+    for (const x of list) {
+      if (typeof x === 'string' && HASH.test(x)) {
+        out.push({ hash: x, at: '' });
+        continue;
+      }
+      if (!x || typeof x !== 'object') continue;
+      const r = x as { hash?: unknown; at?: unknown; where?: unknown };
+      if (typeof r.hash !== 'string' || !HASH.test(r.hash)) continue;
+      out.push({
+        hash: r.hash,
+        at: typeof r.at === 'string' ? r.at : '',
+        ...(typeof r.where === 'string' && r.where && { where: r.where.slice(0, 80) }),
+      });
+    }
+    return out;
   } catch {
     return [];
   }
 }
 
+/** Hashes of the session tokens given out by one-time sign-in links. */
+export const sessionHashes = (home: string): string[] => sessionRecords(home).map((s) => s.hash);
+
 /** Makes a session token for a browser that signed in with a link; keeps only its hash. */
-export function makeSession(home: string): string {
+export function makeSession(home: string, where?: string): string {
   const token = newToken();
-  const hashes = [...sessionHashes(home), sha256Hex(token)].slice(-MAX_SESSIONS);
+  const record: SessionRecord = {
+    hash: sha256Hex(token),
+    at: new Date().toISOString(),
+    ...(where && { where: where.slice(0, 80) }),
+  };
+  const list = [...sessionRecords(home), record].slice(-MAX_SESSIONS);
   mkdirSync(home, { recursive: true });
   const file = sessionsOf(home);
-  writeFileSync(`${file}.tmp`, `${JSON.stringify(hashes)}\n`, { mode: 0o600 });
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(list, null, 2)}\n`, { mode: 0o600 });
   chmodSync(`${file}.tmp`, 0o600);
   renameSync(`${file}.tmp`, file);
   return token;

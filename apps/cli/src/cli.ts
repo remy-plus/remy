@@ -248,6 +248,7 @@ import {
   makeSession,
   serveTokenHash,
   sessionHashes,
+  sessionRecords,
 } from './serve-token.ts';
 import {
   type AsyncExec,
@@ -2718,6 +2719,12 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
                   needsKey: (p) => Boolean(PROFILES[p]?.keyEnv),
                   voiceReady: () => Boolean(fishKeys.peek()),
                   workspaceFlag: flags.workspace ? resolve(cwd, flags.workspace) : undefined,
+                  lastSignIns: () =>
+                    sessionRecords(home)
+                      .filter((s) => s.at)
+                      .reverse()
+                      .slice(0, 5)
+                      .map((s) => ({ at: s.at, where: s.where ?? 'A browser' })),
                   userHome: deps.homeDir ?? homedir(),
                 },
                 spend,
@@ -2768,7 +2775,7 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
             sessionHashes: () => sessionHashes(home),
             // One-time sign-in links, on any address. A code exists only when this terminal printed
             // it or `remy serve link` made one, so a server nobody asked has none to guess.
-            signIn: { codes: signInCodes, session: () => makeSession(home) },
+            signIn: { codes: signInCodes, session: (where) => makeSession(home, where) },
             redact,
             alwaysAllow: (tool, risk) => standing().add(tool, risk),
             log: (line) => out(st.dim(line)),

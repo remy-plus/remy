@@ -107,7 +107,7 @@ export interface ServeDeps {
    * One-time sign-in: POST /api/session/exchange trades a code from `codes` for a session token
    * from `session()`. Left out, the route does not exist.
    */
-  signIn?: { codes: SignInCodes; session(): string };
+  signIn?: { codes: SignInCodes; session(where?: string): string };
   redact?: Redact;
   /** The built web app to serve at every non-API path (default: found next to the bundle or in apps/web/dist). */
   webRoot?: string;
@@ -271,6 +271,24 @@ export class HttpError extends Error {
 
 const isFinal = (o: RunOutcome) =>
   o.status === 'succeeded' || o.status === 'failed' || o.status === 'cancelled';
+
+/** A short, plain label for who signed in: the kind of browser and the address it came from. */
+function whereFrom(req: IncomingMessage): string {
+  const ua = String(req.headers['user-agent'] ?? '');
+  const device = /iPhone|Android.*Mobile|Mobile Safari/i.test(ua)
+    ? 'Phone'
+    : /iPad|Tablet/i.test(ua)
+      ? 'Tablet'
+      : /Macintosh|Mac OS X/i.test(ua)
+        ? 'Mac'
+        : /Windows/i.test(ua)
+          ? 'Windows PC'
+          : /Linux/i.test(ua)
+            ? 'Linux'
+            : 'A browser';
+  const ip = req.socket.remoteAddress;
+  return ip ? `${device} · ${ip}` : device;
+}
 
 export function createServe(deps: ServeDeps) {
   const redact: Redact = deps.redact ?? ((t) => t);
@@ -598,7 +616,7 @@ export function createServe(deps: ServeDeps) {
               'That sign-in link has expired or was already used. Paste your access token instead.',
           });
         }
-        return reply(200, { token: deps.signIn.session() });
+        return reply(200, { token: deps.signIn.session(whereFrom(req)) });
       } catch (e) {
         if (e instanceof HttpError) return reply(e.status, { error: e.message });
         deps.log('serve error: sign-in failed');

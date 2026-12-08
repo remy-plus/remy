@@ -1,9 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { reachableUrls, resolveServeBind } from './serve-bind.ts';
-import { makeServeToken, serveTokenHash } from './serve-token.ts';
+import {
+  makeServeToken,
+  makeSession,
+  serveTokenHash,
+  sessionHashes,
+  sessionRecords,
+} from './serve-token.ts';
 import { createLockout } from './webhook-lockout.ts';
 import { sha256Hex } from './webhook-token.ts';
 
@@ -32,6 +38,35 @@ describe('serve token', () => {
     const b = makeServeToken(home);
     expect(a).not.toBe(b);
     expect(serveTokenHash(home)).toBe(sha256Hex(b));
+  });
+
+  it('records a session with its time and where it came from, keeping only its hash', () => {
+    const a = makeSession(home, 'Phone · 192.168.1.20');
+    const b = makeSession(home, 'Mac · ::1');
+    const records = sessionRecords(home);
+    expect(records.map((r) => r.hash)).toEqual([sha256Hex(a), sha256Hex(b)]);
+    expect(records[0]).toMatchObject({ where: 'Phone · 192.168.1.20' });
+    expect(records[0]?.at).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect(sessionHashes(home)).toEqual(records.map((r) => r.hash));
+    expect(readFileSync(join(home, 'serve-sessions.json'), 'utf8')).not.toContain(a);
+  });
+
+  it('still reads sessions saved as bare hashes by an older version', () => {
+    const old = sha256Hex('an older session');
+    writeFileSync(join(home, 'serve-sessions.json'), JSON.stringify([old]));
+    expect(sessionRecords(home)).toEqual([{ hash: old, at: '' }]);
+    expect(sessionHashes(home)).toEqual([old]);
+    // And a new one is added beside it in the new shape.
+    makeSession(home, 'Mac');
+    expect(sessionRecords(home).map((r) => r.hash)[0]).toBe(old);
+    expect(sessionRecords(home)).toHaveLength(2);
+  });
+
+  it('keeps at most ten sessions', () => {
+    for (let i = 0; i < 12; i++) makeSession(home, `browser ${i}`);
+    const records = sessionRecords(home);
+    expect(records).toHaveLength(10);
+    expect(records.at(-1)?.where).toBe('browser 11');
   });
 });
 

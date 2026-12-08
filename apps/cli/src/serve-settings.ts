@@ -311,6 +311,8 @@ export interface SettingsDeps {
   workspaceFlag?: string | undefined;
   /** The person's home folder, for `~` and the home-folder refusal. Defaults to the real one. */
   userHome?: string;
+  /** The browsers that signed in with a link, newest first. */
+  lastSignIns?: () => { at: string; where: string }[];
   now?: () => Date;
 }
 
@@ -393,7 +395,7 @@ export function settingsView(d: SettingsDeps, spentMonth: number) {
     notes: d.notesCount() ?? 0,
     voice: { ready: d.voiceReady?.() ?? false },
     workspace: workspaceView(d),
-    server: { address: d.address(), lastSignIns: [] as { at: string; where: string }[] },
+    server: { address: d.address(), lastSignIns: d.lastSignIns?.() ?? [] },
     about: {
       version: d.version,
       licences: 'Apache-2.0, with the open-source licences of what it bundles',

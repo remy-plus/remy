@@ -469,7 +469,7 @@ describe('Settings', () => {
         return { ...d, server: { ...d.server, lastSignIns: [] } };
       },
     });
-    expect(await screen.findByText(/Nothing has signed in yet/)).toBeTruthy();
+    expect(await screen.findByText(/No browser has signed in from a link yet/)).toBeTruthy();
   });
 
   it('shows the version, licences and data folder on the same page', async () => {

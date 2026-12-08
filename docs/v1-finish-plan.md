@@ -41,6 +41,27 @@ destructive commands need explicit confirmation).
 **Spend:** about $18 of the $25 API budget as of 2026-11-16. Paid runs need the owner's yes and `--max-usd`;
 track with `~/.remy-private/spend.py`.
 
+## Progress (2026-12-07, later in the day: management routes, security, audits)
+
+- **Management routes are closed** (Phase 3's list): marking a task done (`task.acknowledged` keeps a
+  failed task's outcome), always-allowed tools listed and removed from Settings, webhook test calls,
+  per-hook and shared tokens, starting and stopping the listener, resuming a waiting task, editing and
+  removing skills, and saving a search key from the browser.
+- **The app sign-in route is real**: POST /api/connections/:id/auth starts the same OAuth flow as
+  `remy connect auth`, returns the link (opened on the machine running Remy, where the callback
+  listener is), and the flow finishes on its own.
+- **DNS rebinding is closed** (see above), verified in real headless Chrome.
+- **Three read-only audits** (web versus server, server hardening, UX and accessibility) produced
+  50+ findings; the high and medium ones are fixed and committed (strict bodies, tighter ids, plain
+  refusals, paced ssh tests, extend held to the month's cap, dead ends and lost words in the web app,
+  honest notification and schedule copy, the plan and helpers sent by the server).
+- **Still open from the audits**, in the order I would do them: re-check a saved URL server's address
+  when it connects (DNS can change after it was added); session tokens never expire; a download
+  reads up to 25 MB into memory with no concurrency cap; the webhook listener checks no Host when
+  bound beyond loopback; the approval dialog's structured detail is mock only; call times and labels
+  in the trace are not sent; "Last sign-ins" in Settings is always empty (sessions are not recorded
+  with a time and place); push notifications do not exist yet.
+
 ## Progress (2026-12-07, first session on this plan)
 
 - **Search on a fresh machine** (the last Stage 2 item) got a real fix. In a fresh profile with no keys,
