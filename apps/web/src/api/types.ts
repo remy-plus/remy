@@ -486,7 +486,8 @@ export interface RemyApi {
   /** Deletes one of yours. */
   removeSkill(name: string): Promise<void>;
   setSkillEnabled(name: string, enabled: boolean): Promise<void>;
-  runSkill(name: string): Promise<{ taskId: string }>;
+  /** Starts a task that uses the skill; `detail` says what to do it on, so it need not ask. */
+  runSkill(name: string, detail?: string): Promise<{ taskId: string }>;
   resolveSuggestion(accept: boolean): Promise<void>;
   /** Skills from skills.sh or ready-made bots from botdirectory.ai. Read-only: it installs nothing. */
   searchSkillDirectory(

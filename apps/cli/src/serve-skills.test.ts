@@ -171,6 +171,24 @@ describe('skills routes', () => {
     expect(run.json.taskId).toMatch(/^task_/);
     const task = await kit.api(`/api/tasks/${run.json.taskId}`);
     expect(task.json.prompt).toBe('Use the one skill.');
+    // What to do it on goes in the same message, so the task does not have to ask.
+    const withDetail = await kit.api('/api/skills/one/run', {
+      method: 'POST',
+      body: { detail: '  Draft a note to my landlord. ' },
+    });
+    expect(withDetail.status).toBe(201);
+    expect((await kit.api(`/api/tasks/${withDetail.json.taskId}`)).json.prompt).toBe(
+      'Use the one skill. What to do: Draft a note to my landlord.',
+    );
+    // An extra field is refused like every other strict body.
+    expect(
+      (
+        await kit.api('/api/skills/one/run', {
+          method: 'POST',
+          body: { detail: 'x', tool: 'write_file' },
+        })
+      ).status,
+    ).toBe(400);
     await kit.api('/api/skills/one/enabled', { body: { enabled: false } });
     const off = await kit.api('/api/skills/one/run', { method: 'POST' });
     expect(off.status).toBe(409);

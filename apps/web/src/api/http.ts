@@ -238,10 +238,10 @@ export function createHttpApi(opts: {
         })
       ).skill;
     },
-    runSkill: (name) =>
+    runSkill: (name, detail) =>
       json<{ taskId: string }>(`/api/skills/${encodeURIComponent(name)}/run`, {
         method: 'POST',
-        body: '{}',
+        body: JSON.stringify(detail?.trim() ? { detail } : {}),
       }),
     schedules: () => json<SchedulesData>('/api/schedules'),
     setScheduleEnabled: (id, enabled) =>

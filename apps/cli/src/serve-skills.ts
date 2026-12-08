@@ -50,6 +50,7 @@ const installBody = z
 const DIRECTORY_TTL_MS = 60_000;
 
 const enabledBody = z.object({ enabled: z.boolean() }).strict();
+const runBody = z.object({ detail: z.string().trim().max(2000).optional() }).strict();
 const updateBody = z
   .object({
     body: z.string().trim().min(1).max(20_000),
@@ -209,11 +210,17 @@ export function createSkillsMount(deps: SkillsMountDeps): Mount {
     }
     if (action === 'run') {
       if (method !== 'POST') return methodNotAllowed('POST');
-      await jsonBody(req, z.object({}).strict(), true);
+      const b = await jsonBody(req, runBody, true);
       find(id);
       if (skills.disabled().includes(id))
         throw new HttpFail(409, 'This skill is switched off. Switch it on to run it.');
-      return ok(await startTask(`Use the ${id} skill.`), 201);
+      // The detail is the person's own words for this run, so the task does not have to ask
+      // what to work on. It is never a tool or a permission: the skill grants nothing.
+      const detail = b.detail?.trim();
+      return ok(
+        await startTask(`Use the ${id} skill.${detail ? ` What to do: ${detail}` : ''}`),
+        201,
+      );
     }
     return undefined;
   });

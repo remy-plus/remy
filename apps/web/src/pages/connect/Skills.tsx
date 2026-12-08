@@ -30,6 +30,8 @@ type Said = { text: string; taskId?: string; where: 'skill' | 'suggestion' };
 export function Skills() {
   const { api, data, setData, error, reload } = useLoad((a) => a.skills());
   const [name, setName] = useState<string | null>(null);
+  /** What the next run should work on, in the person's words. */
+  const [runDetail, setRunDetail] = useState('');
   const [said, setSaid] = useState<Said | null>(null);
   /** The skill being rewritten, with the text as loaded and as typed. */
   const [editing, setEditing] = useState<{ name: string; body: string } | null>(null);
@@ -115,7 +117,8 @@ export function Skills() {
   };
   const run = async (s: SkillItem) => {
     try {
-      const r = await api.runSkill(s.name);
+      const r = await api.runSkill(s.name, runDetail.trim() || undefined);
+      setRunDetail('');
       setSaid({ where: 'skill', text: `Started ${s.name}.`, taskId: r.taskId });
     } catch (e) {
       fail(e, 'skill');
@@ -243,7 +246,22 @@ export function Skills() {
                 <p className="m-0 text-[15px] leading-relaxed">{skill.why}</p>
               </section>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="mt-5 max-w-[560px]">
+              <label htmlFor="skill-detail" className="text-[15px] font-medium">
+                What should it work on? (optional)
+              </label>
+              <p className="mt-1 mb-2 text-[13px] text-muted">
+                In your words. Without it, Remy starts the skill and may have to ask you first.
+              </p>
+              <input
+                id="skill-detail"
+                className={`${field} w-full`}
+                value={runDetail}
+                onChange={(e) => setRunDetail(e.target.value)}
+                placeholder="Draft a note to my landlord about the heater"
+              />
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
                 className={primary}
