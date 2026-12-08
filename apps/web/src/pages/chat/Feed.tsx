@@ -359,14 +359,17 @@ function EndedBlock({
           {...(reasonOf(view) && { reason: reasonOf(view) })}
           onRetry={() => onRetry(turn.prompt)}
         />
-      ) : (
-        answer && (
-          <>
-            <Answer text={answer} settled={typed} />
-            {turn.state === 'done' && <Files taskId={turn.taskId} />}
-          </>
-        )
-      )}
+      ) : answer ? (
+        <>
+          <Answer text={answer} settled={typed} />
+          {turn.state === 'done' && <Files taskId={turn.taskId} />}
+        </>
+      ) : turn.state === 'done' ? (
+        // A finished turn with no words is not a blank space: it worked, and said nothing.
+        <p className="m-0 text-[15px] text-muted">
+          Remy finished this one without a written answer.
+        </p>
+      ) : null}
     </Shell>
   );
 }

@@ -183,6 +183,14 @@ describe('chat view', () => {
     expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(2);
   });
 
+  it('says a finished turn with no words is finished, not blank', async () => {
+    const job = await jobOf({ status: 'succeeded', final: { status: 'succeeded' } });
+    show(withChat([turn({})], { task_x: job }), 'c1');
+    expect(
+      await screen.findByText('Remy finished this one without a written answer.'),
+    ).toBeTruthy();
+  });
+
   it('shows the Mind only on a live turn, not beside finished answers', async () => {
     show(createMockApi(), 'chat_week');
     await screen.findByText(/Monday and Wednesday are open/);
