@@ -106,3 +106,28 @@ describe('the vetting proxy', () => {
     expect(ok).toContain('ping');
   });
 });
+
+// Real Chrome talks to the proxy the way the driver makes it (CONNECT, http, websocket setup).
+// Slow and needs Chrome, so it runs only when asked: REMY_REAL_CHROME=1.
+describe.skipIf(!process.env.REMY_REAL_CHROME)('real Chrome through the proxy', () => {
+  it('refuses a local address and loads a public page', async () => {
+    const { chromium } = await import('playwright-core');
+    const t = await target();
+    const p = await proxy({});
+    const browser = await chromium.launch({
+      channel: 'chrome',
+      headless: true,
+      proxy: { server: `http://127.0.0.1:${p.port}`, bypass: '<-loopback>' },
+    });
+    closers.push(() => browser.close());
+    const page = await browser.newPage();
+    await expect(page.goto(`http://127.0.0.1:${t.port}/`, { timeout: 10_000 })).rejects.toThrow();
+    // A fresh page: the refused one stays on Chrome's error page.
+    // example.com is a stable, small page; the point is that the proxy let a public https through.
+    if (process.env.REMY_REAL_CHROME_NET) {
+      const shown = await browser.newPage();
+      await shown.goto('https://example.com', { timeout: 20_000 });
+      expect(await shown.title()).toContain('Example');
+    }
+  }, 60_000);
+});
