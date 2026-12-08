@@ -470,6 +470,12 @@ export interface RemyApi {
   /** What the official registry has for these words. Read-only: it adds nothing. */
   searchApps(query: string): Promise<RegistrySearch>;
   connectApp(appId: string, level: PermissionLevel): Promise<void>;
+  /** Adds a remote MCP server by https address (public addresses only). */
+  connectAddress(input: { name: string; url: string }): Promise<{
+    id: string;
+    status: string;
+    note?: string;
+  }>;
   testMachine(input: MachineInput): Promise<MachineTest>;
   addMachine(input: MachineInput): Promise<void>;
   skills(): Promise<SkillsData>;

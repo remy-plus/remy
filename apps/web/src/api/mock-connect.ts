@@ -564,6 +564,7 @@ export function createConnectMock(): Pick<
   | 'appCatalog'
   | 'searchApps'
   | 'connectApp'
+  | 'connectAddress'
   | 'testMachine'
   | 'addMachine'
   | 'removeMachine'
@@ -638,6 +639,20 @@ export function createConnectMock(): Pick<
         url: `https://signin.example.test/${appId}?state=demo`,
         note: 'Open this on the computer running Remy.',
       };
+    },
+    async connectAddress({ name, url }) {
+      if (!/^https:\/\//.test(url))
+        throw new ApiError(400, 'The address must start with https://.');
+      if (apps.some((a) => a.id === name)) throw new ApiError(409, `${name} is already connected.`);
+      apps.push({
+        id: name,
+        name,
+        blurb: url,
+        status: 'needs_signin',
+        permissions: [],
+        untrusted: 'What it sends is treated as untrusted.',
+      });
+      return { id: name, status: 'needs_signin', note: `Sign in with: remy connect auth ${name}` };
     },
     appCatalog: () => wait(clone(CATALOG)),
     searchApps: (query) => {

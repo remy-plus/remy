@@ -152,9 +152,14 @@ export function Connections() {
               A connection lets Remy read, draft or act in an app for you. It asks before anything
               is sent as you.
             </p>
-            <a className={primary} href="#/connections/add">
-              Connect an app
-            </a>
+            <div className="flex flex-wrap gap-2">
+              <a className={primary} href="#/connections/add">
+                Connect an app
+              </a>
+              <a className={quiet} href="#/connections/address">
+                Connect by address
+              </a>
+            </div>
           </div>
         ) : (
           <ul className="m-0 list-none border-t border-edge p-0">
@@ -173,6 +178,16 @@ export function Connections() {
               />
             ))}
           </ul>
+        )}
+        {data.apps.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a className={quiet} href="#/connections/add">
+              Connect another app
+            </a>
+            <a className={quiet} href="#/connections/address">
+              Connect by address
+            </a>
+          </div>
         )}
       </section>
 

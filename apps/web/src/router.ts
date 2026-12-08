@@ -14,6 +14,7 @@ export type RouteName =
   | 'settings-section'
   | 'review'
   | 'connection-add'
+  | 'connection-address'
   | 'machine-add'
   | 'schedule-new'
   | 'welcome'
@@ -43,6 +44,7 @@ const TABLE: [pattern: string, name: RouteName][] = [
   ['/schedules', 'schedules'],
   ['/connections', 'connections'],
   ['/connections/add', 'connection-add'],
+  ['/connections/address', 'connection-address'],
   ['/connections/machine', 'machine-add'],
   ['/schedules/new', 'schedule-new'],
   ['/review', 'review'],

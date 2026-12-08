@@ -209,6 +209,11 @@ export function createHttpApi(opts: {
       return (await json<{ apps: CatalogApp[] }>('/api/catalog')).apps;
     },
     connectApp: (catalogId, level) => post('/api/connections', { catalogId, level }),
+    connectAddress: (input) =>
+      json<{ id: string; status: string; note?: string }>('/api/connections', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
     searchApps: (query) =>
       json<RegistrySearch>(`/api/connections/search?q=${encodeURIComponent(query)}`),
     // The key is never sent: the server uses the keys of the account Remy runs under.

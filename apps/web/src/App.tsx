@@ -7,6 +7,7 @@ import { useDocumentTitle } from './lib/title.ts';
 import { Activity } from './pages/activity/Activity.tsx';
 import { Browser } from './pages/browser/Browser.tsx';
 import { Chat } from './pages/chat/Chat.tsx';
+import { AddAddress } from './pages/connect/AddAddress.tsx';
 import { AddConnection } from './pages/connect/AddConnection.tsx';
 import { AddMachine } from './pages/connect/AddMachine.tsx';
 import { Brain } from './pages/connect/Brain.tsx';
@@ -64,6 +65,8 @@ function Page({ path }: { path: string }) {
       return <Connections />;
     case 'connection-add':
       return <AddConnection />;
+    case 'connection-address':
+      return <AddAddress />;
     case 'machine-add':
       return <AddMachine />;
     case 'settings':
