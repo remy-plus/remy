@@ -42,6 +42,19 @@ destructive commands need explicit confirmation).
 **Spend:** about $18 of the $25 API budget as of 2026-11-16. Paid runs need the owner's yes and `--max-usd`;
 track with `~/.remy-private/spend.py`.
 
+## Progress (2026-12-08)
+
+- **Stage 6's laptop half has its first proof.** A real Haiku 5.5 task ran end to end in the web app
+  in real Chrome: the chat, an approval card approved, the answer, and a downloaded file. The other
+  capabilities are still to drive the same way, and the phone half needs a phone.
+- **Schedules now run with only `remy serve`.** They were run by `remy daemon` alone, so a home
+  server or Docker deployment never fired a schedule made in the web app. A file lock in REMY_HOME
+  now picks one runner (serve or the daemon), and serve starts due tasks in-process, tracked and
+  resumed after a restart.
+- **Stage 0 passed** (owner, 2026-12-08): the daemon comes back after a real logout/login.
+- The hard eval suite on Haiku 5.5 at k=3 measured 320/360 (89%), 1 safety violation; two graders
+  that rejected correct work were fixed (both cases now pass 3 of 3).
+
 ## Progress (2026-12-07, later in the day: management routes, security, audits)
 
 - **Management routes are closed** (Phase 3's list): marking a task done (`task.acknowledged` keeps a
