@@ -101,7 +101,11 @@ export interface FilesMountDeps {
   store: Pick<EventStore, 'read'>;
 }
 
+/** How many downloads may read into memory at once (each is at most FILE_MAX_BYTES). */
+export const MAX_DOWNLOADS = 3;
+
 export function createFilesMount(d: FilesMountDeps): Mount {
+  let downloading = 0;
   const stateOf = async (id: string): Promise<TaskState> => {
     if (!ID_RE.test(id)) throw new HttpFail(404, 'There is no such task.');
     const events = await d.store.read(id);
@@ -128,15 +132,22 @@ export function createFilesMount(d: FilesMountDeps): Mount {
     const f = resolveInside(state.config.workspaceDir, clean);
     if (!f) throw new HttpFail(404, 'That file is gone now.');
     if (f.size > FILE_MAX_BYTES) throw new HttpFail(413, 'That file is too large to download.');
-    const body = await readFile(f.full);
-    return {
-      status: 200,
-      body,
-      headers: {
-        'content-type': 'application/octet-stream',
-        'content-disposition': attachment(clean.split('/').at(-1) ?? 'file'),
-        'content-length': String(body.length),
-      },
-    };
+    if (downloading >= MAX_DOWNLOADS)
+      throw new HttpFail(429, 'Several downloads are open. Wait for one to finish.');
+    downloading++;
+    try {
+      const body = await readFile(f.full);
+      return {
+        status: 200,
+        body,
+        headers: {
+          'content-type': 'application/octet-stream',
+          'content-disposition': attachment(clean.split('/').at(-1) ?? 'file'),
+          'content-length': String(body.length),
+        },
+      };
+    } finally {
+      downloading--;
+    }
   });
 }

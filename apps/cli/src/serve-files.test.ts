@@ -258,6 +258,30 @@ describe('path attacks', () => {
 });
 
 describe('attachment', () => {
+  it('reads at most three downloads at once', async () => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), 'remy-files-')));
+    const ws = join(base, 'ws');
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, 'big.txt'), 'x'.repeat(1_000_000));
+    const events = taskWith(ws, [write('big.txt')]);
+    const mount = createFilesMount({
+      store: { read: async (id: string) => (id === 't_files' ? events : []) },
+    });
+    const ask = () =>
+      mount({
+        req: {} as never,
+        method: 'GET',
+        parts: ['tasks', 't_files', 'files', 'download'],
+        url: new URL('http://x/api/tasks/t_files/files/download?path=big.txt'),
+        startTask: async () => ({ taskId: 't' }),
+        startWebhookTask: async () => ({ taskId: 't' }),
+      });
+    // All four are in flight before any read finishes, so the fourth meets the cap.
+    const out = await Promise.all([ask(), ask(), ask(), ask()]);
+    expect(out.filter((r) => r?.status === 429)).toHaveLength(1);
+    expect(out.filter((r) => r?.status === 200)).toHaveLength(3);
+  });
+
   it('survives quotes, accents and header tricks in a name', () => {
     expect(attachment('plan.md')).toBe(`attachment; filename="plan.md"; filename*=UTF-8''plan.md`);
     const odd = attachment('a"b\r\nSet-Cookie: x=é.txt');
