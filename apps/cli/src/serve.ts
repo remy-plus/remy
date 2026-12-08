@@ -163,6 +163,8 @@ export interface ServeListening {
   port: number;
   host: string;
   close(): Promise<void>;
+  /** Starts a task from inside this process (a schedule), tracked like one from the web app. */
+  startTask(prompt: string): Promise<{ taskId: string }>;
 }
 
 const send = (
@@ -814,7 +816,17 @@ export function createServe(deps: ServeDeps) {
     if (!res.writableEnded) res.end();
   }
 
-  return { handle, ensureRun, resumeTracked, streams, stop: () => (closed = true), runs, outcomes };
+  return {
+    handle,
+    ensureRun,
+    resumeTracked,
+    streams,
+    stop: () => (closed = true),
+    runs,
+    outcomes,
+    /** A task started by this process itself (a schedule), under the same rules as the web app's. */
+    startTask: (prompt: string) => beginTask(prompt),
+  };
 }
 
 /** Starts listening. `bind` has already been checked by `resolveServeBind`. */
@@ -848,6 +860,7 @@ export async function listenServe(deps: ServeDeps, bind: ServeBind): Promise<Ser
     server,
     port: (server.address() as AddressInfo).port,
     host: bind.host,
+    startTask: (prompt) => serve.startTask(prompt),
     close: () =>
       new Promise<void>((done) => {
         serve.stop();

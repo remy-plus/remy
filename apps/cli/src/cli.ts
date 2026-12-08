@@ -195,6 +195,7 @@ import { readReachFacts } from './reach-facts.ts';
 import { type PrepTiming, withRecall } from './recall.ts';
 import { collectReview, formatReview, parseSince } from './review.ts';
 import { plainSchedules } from './schedule.ts';
+import { acquire } from './schedule-lock.ts';
 import { openSchedules } from './schedule-store.ts';
 import {
   type Run,
@@ -3008,10 +3009,57 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
               );
           }
         }
+        // One process runs the schedules: this server or `remy daemon`, whichever holds the lock.
+        // A home server or Docker container runs only `remy serve`, so it must be able to run them.
+        const scheduler = acquire(home);
+        let scheduling = scheduler !== undefined;
+        const onExit = () => scheduler?.release();
+        const onSignal = (sig: NodeJS.Signals) => {
+          scheduler?.release();
+          process.removeListener(sig, onSignal);
+          process.kill(process.pid, sig); // the default action, as if no listener were here
+        };
+        if (scheduler) {
+          const lock = scheduler;
+          process.once('exit', onExit);
+          process.once('SIGINT', onSignal);
+          process.once('SIGTERM', onSignal);
+          // The store is read fresh each tick, so a schedule made in the web app runs on the next one.
+          void (async () => {
+            while (scheduling) {
+              lock.heartbeat();
+              try {
+                await tick(
+                  openSchedules(home),
+                  new Date(),
+                  async (prompt) => (await listening.startTask(prompt)).taskId,
+                  (line) => out(st.dim(line)),
+                );
+              } catch (e) {
+                out(st.dim(`Schedules: ${e instanceof Error ? e.message : String(e)}`));
+              }
+              await new Promise<void>((r) => {
+                const t = setTimeout(r, TICK_MS);
+                t.unref(); // the server keeps the process alive, not this wait
+              });
+            }
+          })();
+        } else {
+          out(
+            st.dim(
+              'Schedules are run by another Remy process (remy daemon). This server will not run them.',
+            ),
+          );
+        }
         // Where this server listens, and a watch for `remy serve link` (it hands over a code's hash).
         const unannounce = announceListening(home, listening);
         const unwatch = watchLinkRequests(home, signInCodes);
         await (deps.serveStop ?? new Promise<void>(() => {}));
+        scheduling = false;
+        scheduler?.release();
+        process.removeListener('exit', onExit);
+        process.removeListener('SIGINT', onSignal);
+        process.removeListener('SIGTERM', onSignal);
         unwatch();
         unannounce();
         await listening.close();
@@ -3062,8 +3110,31 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
           log: (line) => out(line),
         });
         out('The daemon is running. Press Ctrl+C to stop it.');
+        // The same lock as `remy serve`: whoever holds it runs the schedules, never both.
+        let lock = acquire(home);
+        if (!lock)
+          out(
+            st.dim(
+              'Schedules are run by remy serve. This daemon keeps the webhooks running and takes the schedules back when serve stops.',
+            ),
+          );
+        process.once('exit', () => lock?.release());
+        const onSignal = (sig: NodeJS.Signals) => {
+          lock?.release();
+          process.removeListener(sig, onSignal);
+          process.kill(process.pid, sig); // the default action, as if no listener were here
+        };
+        process.once('SIGINT', onSignal);
+        process.once('SIGTERM', onSignal);
         for (;;) {
-          await tick(schedules, new Date(), start, (line) => out(line));
+          if (lock) {
+            lock.heartbeat();
+            await tick(schedules, new Date(), start, (line) => out(line));
+          } else {
+            // Tried every tick, so the daemon takes over as soon as serve exits.
+            lock = acquire(home);
+            if (lock) out(st.dim('remy serve stopped: this daemon now runs the schedules.'));
+          }
           await new Promise((r) => setTimeout(r, TICK_MS));
         }
       }
