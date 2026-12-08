@@ -49,8 +49,9 @@ export interface CallView {
   inFlight: boolean;
   lastError?: string;
   result?: { ok: true; content: string; truncated: boolean } | { ok: false; error: string };
-  /** Mock only for now: a plain-words name and a time for the trace. Otherwise made from `tool`. */
+  /** A plain-words name when the server gives one; otherwise the screen names the tool. */
   label?: string;
+  /** When the model proposed the call (ISO), for the trace's times. */
   at?: string;
 }
 

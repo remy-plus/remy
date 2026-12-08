@@ -63,6 +63,8 @@ describe('taskView on a running task', () => {
       },
     ]);
     const view = taskView(s, (t) => t, { running: true });
+    // The trace shows when each call was proposed.
+    expect(view.calls[0]?.at).toMatch(/^\d{4}-\d\d-\d\dT/);
     expect(view.plan).toEqual({
       steps: ['Read the file', 'Write the report', 'Check it'],
       current: 1,

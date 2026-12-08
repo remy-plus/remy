@@ -30,6 +30,7 @@ function callView(c: CallState) {
     tool: c.tool,
     step: c.step,
     argsHash: c.argsHash,
+    ...(c.at && { at: c.at }),
     ...(args.length <= ARGS_CHARS ? { args: c.args } : { argsOmitted: true }),
     ...(c.risk && { risk: c.risk }),
     ...(c.decision && { decision: c.decision }),

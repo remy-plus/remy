@@ -38,6 +38,8 @@ export interface CallState extends PlannedCall {
   /** Segments of `userAnswer` the user pasted. */
   userAnswerPasted?: string[];
   result?: ToolResult;
+  /** When the model proposed it (the event's time, ISO), for the task's trace. */
+  at?: string;
 }
 
 export type LogEntry =
@@ -190,7 +192,7 @@ function apply(s: TaskState | undefined, stored: StoredEvent): TaskState {
   if (stored.seq !== s.seq + 1) fail(`expected seq ${s.seq + 1}, got ${stored.seq}`);
   if (!ALLOWED_FROM[e.type].includes(s.status)) fail(`${e.type} not allowed while ${s.status}`);
   s.seq = stored.seq;
-  on(s, e);
+  on(s, e, stored.at);
   return s;
 }
 
@@ -217,7 +219,7 @@ function setResult(s: TaskState, call: CallState, result: ToolResult) {
   s.log.push({ kind: call.parked ? 'late' : 'result', callId: call.callId });
 }
 
-function on(s: TaskState, e: Event) {
+function on(s: TaskState, e: Event, at: string) {
   switch (e.type) {
     case 'task.created':
       return fail('unreachable');
@@ -236,7 +238,7 @@ function on(s: TaskState, e: Event) {
       s.costUsd += e.costUsd;
       for (const c of e.calls) {
         if (s.calls[c.callId]) fail(`duplicate callId ${c.callId}`);
-        s.calls[c.callId] = { ...c, step: e.step, attempts: 0, inFlight: false };
+        s.calls[c.callId] = { ...c, step: e.step, attempts: 0, inFlight: false, at };
       }
       s.log.push({
         kind: 'model',
