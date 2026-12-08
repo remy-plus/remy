@@ -6,6 +6,7 @@ import { reachableUrls, resolveServeBind } from './serve-bind.ts';
 import {
   makeServeToken,
   makeSession,
+  SESSION_TTL_MS,
   serveTokenHash,
   sessionHashes,
   sessionRecords,
@@ -60,6 +61,21 @@ describe('serve token', () => {
     makeSession(home, 'Mac');
     expect(sessionRecords(home).map((r) => r.hash)[0]).toBe(old);
     expect(sessionRecords(home)).toHaveLength(2);
+  });
+
+  it('leaves out a session older than its life, but keeps an old bare hash', () => {
+    const fresh = sha256Hex('fresh');
+    const old = sha256Hex('old');
+    const legacy = sha256Hex('legacy');
+    writeFileSync(
+      join(home, 'serve-sessions.json'),
+      JSON.stringify([
+        { hash: old, at: new Date(Date.now() - SESSION_TTL_MS - 1000).toISOString() },
+        { hash: fresh, at: new Date().toISOString() },
+        legacy,
+      ]),
+    );
+    expect(sessionHashes(home)).toEqual([fresh, legacy]);
   });
 
   it('keeps at most ten sessions', () => {

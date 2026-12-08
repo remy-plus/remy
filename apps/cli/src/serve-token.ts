@@ -19,6 +19,8 @@ export function serveTokenHash(home: string): string | undefined {
 const sessionsOf = (home: string) => join(home, 'serve-sessions.json');
 const MAX_SESSIONS = 10;
 const HASH = /^[a-f0-9]{64}$/;
+/** How long a browser signed in from a link stays signed in. Rotation ends them sooner. */
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** One browser session made from a sign-in link: only its hash, plus when and from where. */
 export interface SessionRecord {
@@ -29,10 +31,11 @@ export interface SessionRecord {
 }
 
 /**
- * Every session, oldest first. The file holds records now and held bare hashes before; both are
- * read, so an upgrade does not sign anyone out.
+ * Every session still valid, oldest first. The file holds records now and held bare hashes before;
+ * both are read, so an upgrade does not sign anyone out. A session older than SESSION_TTL_MS is
+ * left out (a bare hash has no time, so it stays until the token is rotated).
  */
-export function sessionRecords(home: string): SessionRecord[] {
+export function sessionRecords(home: string, now = Date.now()): SessionRecord[] {
   try {
     const list: unknown = JSON.parse(readFileSync(sessionsOf(home), 'utf8'));
     if (!Array.isArray(list)) return [];
@@ -45,9 +48,12 @@ export function sessionRecords(home: string): SessionRecord[] {
       if (!x || typeof x !== 'object') continue;
       const r = x as { hash?: unknown; at?: unknown; where?: unknown };
       if (typeof r.hash !== 'string' || !HASH.test(r.hash)) continue;
+      const at = typeof r.at === 'string' ? r.at : '';
+      const made = Date.parse(at);
+      if (at && Number.isFinite(made) && now - made > SESSION_TTL_MS) continue;
       out.push({
         hash: r.hash,
-        at: typeof r.at === 'string' ? r.at : '',
+        at,
         ...(typeof r.where === 'string' && r.where && { where: r.where.slice(0, 80) }),
       });
     }
