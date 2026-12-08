@@ -380,7 +380,7 @@ describe('Settings', () => {
     fireEvent.change(screen.getByLabelText('Quiet hours from'), { target: { value: '22:30' } });
     expect(stored('quiet.from')).toBe('"22:30"');
     fireEvent.click(screen.getByRole('button', { name: 'Send a test notification' }));
-    expect(await screen.findByText(/A test notification was sent/)).toBeTruthy();
+    expect(await screen.findByText(/does not send push messages yet/)).toBeTruthy();
   });
 
   it('says quiet hours in plain words, never military time', async () => {

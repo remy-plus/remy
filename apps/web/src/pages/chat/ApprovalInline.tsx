@@ -3,6 +3,7 @@ import { type ApprovalCard, useApi } from '../../api/index.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { describeError } from '../../lib/errors.ts';
 import { approvalSentence } from '../../lib/feed.ts';
+import { useFocusWhenSet } from '../../lib/focus.ts';
 import { plainApprovalReason } from '../../lib/reasons.ts';
 
 const pill =
@@ -30,6 +31,13 @@ export function ApprovalInline({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [answered, setAnswered] = useState<'yes' | 'no' | null>(null);
+  // The buttons are gone once it is answered, so the confirmation takes the focus.
+  const answeredText = answered
+    ? answered === 'yes'
+      ? 'Approved. Remy is carrying on.'
+      : 'Not now. Remy carries on without it.'
+    : null;
+  const answeredFocus = useFocusWhenSet(answeredText);
   const answer = useRef<(granted: boolean) => void>(() => {});
   answer.current = async (granted) => {
     if (busy || answered) return; // one answer per card, even if Enter is pressed again
@@ -68,12 +76,15 @@ export function ApprovalInline({
       {card.reason && (
         <p className="mt-1 mb-0 text-[13px] text-muted">{plainApprovalReason(card.reason)}</p>
       )}
-      {answered ? (
-        <p role="status" className="mt-3 mb-0 flex items-center gap-2 text-[14px] text-text">
+      {answeredText ? (
+        <p
+          ref={answeredFocus}
+          tabIndex={-1}
+          role="status"
+          className="mt-3 mb-0 flex items-center gap-2 text-[14px] text-text"
+        >
           <Icon name="check" className="shrink-0 text-signal" />
-          {answered === 'yes'
-            ? 'Approved. Remy is carrying on.'
-            : 'Not now. Remy carries on without it.'}
+          {answeredText}
         </p>
       ) : (
         <>

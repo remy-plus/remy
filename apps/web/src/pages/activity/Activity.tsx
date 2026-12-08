@@ -32,8 +32,11 @@ export function Activity() {
   const api = useApi();
   const [tasks, setTasks] = useState<TaskListItem[] | null>(null);
   const [error, setError] = useState('');
+  const [n, setN] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `n` is the reload counter
   useEffect(() => {
     let live = true;
+    setError('');
     api
       .listTasks()
       .then((t) => live && setTasks(t))
@@ -43,7 +46,7 @@ export function Activity() {
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, n]);
   const now = new Date();
   return (
     <div className="mx-auto max-w-[760px] px-5 pt-8 pb-16 sm:px-8">
@@ -70,9 +73,16 @@ export function Activity() {
       </nav>
       <p className="mt-2 mb-8 text-[16px] text-muted">What Remy is doing, and what it has done.</p>
       {error && (
-        <p role="alert" className="text-[14px] text-muted">
-          {error}
-        </p>
+        <div role="alert" className="text-[14px] text-muted">
+          <p className="m-0">{error}</p>
+          <button
+            type="button"
+            className="mt-2 cursor-pointer rounded-full border border-edge-hi bg-transparent px-4 py-2 text-[14px] text-text hover:bg-raise"
+            onClick={() => setN((x) => x + 1)}
+          >
+            Try again
+          </button>
+        </div>
       )}
       {!tasks && !error && <Skeleton label="Loading your activity" variant="rows" lines={4} />}
       {tasks && tasks.length === 0 && (

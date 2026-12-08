@@ -84,14 +84,17 @@ export function NewSchedule() {
   const [monthDay, setMonthDay] = useState(1);
   const [time, setTime] = useState('08:30');
   const [custom, setCustom] = useState('');
-  const [zone, setZone] = useState(() => {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/London';
-    } catch {
-      return 'Europe/London';
-    }
-  });
-  const [runsOn, setRunsOn] = useState('this machine');
+  // The clock the server reads a time on. It is shown, never chosen here: the browser's zone
+  // could be another one (a phone away from home), and sending it changed nothing.
+  const zone =
+    data?.timeZone ||
+    (() => {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/London';
+      } catch {
+        return 'Europe/London';
+      }
+    })();
   const [errors, setErrors] = useState<Partial<Record<'prompt' | 'time' | 'custom', string>>>({});
   const [problem, setProblem] = useState('');
   const [created, setCreated] = useState<{ prompt: string; words: string; zone: string } | null>(
@@ -117,8 +120,6 @@ export function NewSchedule() {
       await api.createSchedule({
         prompt: prompt.trim(),
         when: whenPhrase({ often, day, monthDay, time, custom }),
-        timezone: zone,
-        runsOn,
       });
       setCreated({ prompt: prompt.trim(), words, zone });
     } catch (e) {
@@ -306,15 +307,7 @@ export function NewSchedule() {
                 onChange={(e) => setTime(e.target.value)}
                 {...bad('time')}
               />
-              <label htmlFor={`${uid}-zone`} className="sr-only">
-                Time zone
-              </label>
-              <input
-                id={`${uid}-zone`}
-                className={`${small} min-w-0`}
-                value={zone}
-                onChange={(e) => setZone(e.target.value)}
-              />
+              <span className="text-[14px] text-muted">{zone}</span>
             </div>
           )}
           {often !== 'Custom' && msg('time')}
@@ -327,24 +320,11 @@ export function NewSchedule() {
         </div>
 
         <div className="mt-6">
-          <label htmlFor={`${uid}-runs`} className={label}>
-            Where it runs
-          </label>
-          <div className="flex flex-wrap items-center gap-3">
-            <select
-              id={`${uid}-runs`}
-              className={small}
-              value={runsOn}
-              onChange={(e) => setRunsOn(e.target.value)}
-            >
-              {data.runsOn.map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
-            <span className="text-[14px] text-muted">
-              or pick a machine to keep it going while your laptop sleeps
-            </span>
-          </div>
+          <p className={label}>Where it runs</p>
+          <p className="mt-2 mb-0 text-[14px] text-muted">
+            On {data.runsOn[0] ?? 'this machine'}. Running a schedule on another machine is not
+            built yet.
+          </p>
         </div>
 
         <p className="mt-6 mb-6 rounded-[10px] border border-edge px-4 py-3 text-[14px] leading-relaxed text-muted">

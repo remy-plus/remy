@@ -180,17 +180,29 @@ export function applyServerPrefs(p: ServerPrefs) {
   if (p.voice) set('voice.id', p.voice.id); // an older server has no voice setting
 }
 
-export const setSetting = <K extends SettingKey>(key: K, value: SettingValues[K]) => {
-  writeRaw(key, JSON.stringify(value));
-  const patch = push && toPatch(key, value);
-  if (!patch || !push) return;
-  const send = push;
+/** The last change sent to the server, kept so a failed save can be tried again. */
+let lastPatch: SettingsPatch | null = null;
+const sendPatch = (send: (p: SettingsPatch) => Promise<void>, patch: SettingsPatch) => {
+  lastPatch = patch;
   setSaveState('saving');
   send(patch).then(
     () => setSaveState('saved'),
     () => setSaveState('failed'),
   );
 };
+
+export const setSetting = <K extends SettingKey>(key: K, value: SettingValues[K]) => {
+  writeRaw(key, JSON.stringify(value));
+  const patch = push && toPatch(key, value);
+  if (!patch || !push) return;
+  sendPatch(push, patch);
+};
+
+/** Sends the last failed change again. Does nothing when nothing failed. */
+export function retrySave(): void {
+  if (saveState !== 'failed' || !lastPatch || !push) return;
+  sendPatch(push, lastPatch);
+}
 
 /** Forgets one setting, so it falls back to its default. */
 export const resetSetting = (key: SettingKey) => writeRaw(key, null);

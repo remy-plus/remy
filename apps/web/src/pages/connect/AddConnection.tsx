@@ -22,7 +22,9 @@ const chip = `${mono} cursor-pointer rounded-full border border-edge bg-transpar
 export function AddConnection() {
   const { api, data, error, reload } = useLoad((a) => a.appCatalog());
   const [picked, setPicked] = useState('');
-  const [level, setLevel] = useState<PermissionLevel>('draft');
+  // What the person picked, or nothing yet: then the app's first offered level is used, so the
+  // form never sends a level the server does not offer.
+  const [level, setLevel] = useState<PermissionLevel | null>(null);
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState('');
   const [connected, setConnected] = useState<{ id: string; name: string; level: string } | null>(
@@ -34,17 +36,22 @@ export function AddConnection() {
 
   const shown = data.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase()));
   const app: CatalogApp | undefined = data.find((a) => a.id === (picked || data[0]?.id));
+  // What was picked if this app offers it; else drafting when it can; else its first level.
+  const chosen: PermissionLevel | undefined =
+    (level && app?.levels.find((l) => l.id === level)?.id) ??
+    app?.levels.find((l) => l.id === 'draft')?.id ??
+    app?.levels[0]?.id;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!app) return;
+    if (!app || !chosen) return;
     setProblem('');
     try {
-      await api.connectApp(app.id, level);
+      await api.connectApp(app.id, chosen);
       setConnected({
         id: app.id,
         name: app.name,
-        level: app.levels.find((l) => l.id === level)?.label ?? level,
+        level: app.levels.find((l) => l.id === chosen)?.label ?? chosen,
       });
     } catch (err) {
       setProblem(describeError(err, FALLBACK));
@@ -80,7 +87,7 @@ export function AddConnection() {
                 onClick={() => {
                   setConnected(null);
                   setPicked('');
-                  setLevel('draft');
+                  setLevel(null);
                 }}
               >
                 Connect another app
@@ -113,7 +120,7 @@ export function AddConnection() {
                         type="radio"
                         name={`level-${groupId}`}
                         value={l.id}
-                        checked={level === l.id}
+                        checked={chosen === l.id}
                         onChange={() => setLevel(l.id)}
                         className="mt-1 size-4 shrink-0 accent-signal"
                       />

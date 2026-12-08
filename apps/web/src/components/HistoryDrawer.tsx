@@ -109,9 +109,16 @@ export function HistoryDrawer({ open, onClose }: { open: boolean; onClose: () =>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
               {error && (
-                <p role="alert" className="px-2 text-[14px] text-muted">
-                  {error}
-                </p>
+                <div role="alert" className="px-2 text-[14px] text-muted">
+                  <p className="m-0">{error}</p>
+                  <button
+                    type="button"
+                    className="mt-2 cursor-pointer border-0 bg-transparent px-0 py-1 text-[14px] text-text underline"
+                    onClick={() => void load()}
+                  >
+                    Try again
+                  </button>
+                </div>
               )}
               {chats && chats.length === 0 && !error && (
                 <p className="px-2 text-[14px] text-muted">

@@ -245,6 +245,8 @@ function OpenChat({ id }: { id: string }) {
         await api.sendMessage(t, id);
         await load();
       } catch (e) {
+        // Give the words back, unless something new was typed meanwhile.
+        setText((now) => (now.trim() ? now : t));
         setProblem(problemOf(e, 'Remy could not send that. Try again.'));
       }
     },
@@ -263,6 +265,11 @@ function OpenChat({ id }: { id: string }) {
   const send = () => {
     const t = text.trim();
     if (!t) return;
+    // One message can wait: a second would silently replace the first.
+    if (busy && queued) {
+      setProblem('One message is already waiting. It goes as soon as this answer ends.');
+      return;
+    }
     setText('');
     if (busy) setQueued(t);
     else void post(t);
@@ -346,6 +353,12 @@ function OpenChat({ id }: { id: string }) {
           {place.notice && (
             <p role="status" className="m-0 mb-2 px-4 text-[13px] text-muted">
               {place.notice}
+            </p>
+          )}
+          {/* A refresh that failed is said here too, not only before the chat first loads. */}
+          {error && chat && (
+            <p role="alert" className="m-0 mb-2 px-4 text-[13px] text-muted">
+              {error} The chat shown may be a little out of date.
             </p>
           )}
           {problem && (

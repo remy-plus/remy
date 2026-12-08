@@ -3,7 +3,7 @@ import { type SettingsData, useApi } from '../../api/index.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { describeError } from '../../lib/errors.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
-import { useSaveState } from '../../settings.ts';
+import { retrySave, useSaveState } from '../../settings.ts';
 import { Budget, Trust } from './basics.tsx';
 import { DockSection } from './dock.tsx';
 import { LocationSection } from './location.tsx';
@@ -131,6 +131,11 @@ export function Settings({ section = 'dock' }: { section?: string }) {
             {save === 'saved' && 'Saved'}
             {save === 'failed' && 'That did not save. Check that Remy is running, then try again.'}
           </p>
+          {save === 'failed' && (
+            <button type="button" className="-mt-3 mb-6 text-[13px] underline" onClick={retrySave}>
+              Try again
+            </button>
+          )}
           {View ? (
             <View data={data} error={error} reload={reload} />
           ) : (

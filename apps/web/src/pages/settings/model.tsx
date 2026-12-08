@@ -67,9 +67,19 @@ function AddKey({ reload }: { reload: () => void }) {
           Add or change a key
         </button>
       ) : problem ? (
-        <p role="alert" className="m-0 text-[14px] text-text">
-          {problem}
-        </p>
+        <div>
+          <p role="alert" className="m-0 text-[14px] text-text">
+            {problem}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className={buttonQuiet} onClick={show}>
+              Try again
+            </button>
+            <button type="button" className={buttonQuiet} onClick={() => setOpen(false)}>
+              Close
+            </button>
+          </div>
+        </div>
       ) : !setup ? (
         <Skeleton label="Loading the providers" lines={2} />
       ) : (

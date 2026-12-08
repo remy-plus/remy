@@ -326,12 +326,13 @@ describe('Welcome step 2: the first answer', () => {
     ).toBeTruthy();
   });
 
-  it('skipping setup marks the visit as done and opens Home', async () => {
+  it('skipping setup marks the visit as done and goes where you can go', async () => {
     window.localStorage.removeItem('remy.onboarded');
     open('#/welcome/2');
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip setup and open Remy' }));
+    // With no session, Home would send you to sign-in anyway, so the button says so.
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip setup and sign in' }));
     expect(window.localStorage.getItem('remy.onboarded')).toBe('true');
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/sign-in');
   });
 
   for (const step of ['1', '2']) {

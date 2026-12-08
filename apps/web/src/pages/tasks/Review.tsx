@@ -102,6 +102,9 @@ export function Review() {
             <h2 className="m-0 text-[12px] font-normal">What happened</h2>
             <span>in order</span>
           </div>
+          {data.timeline.length === 0 && (
+            <p className="m-0 text-[14px] text-muted">Nothing ran in this time.</p>
+          )}
           <ol className="m-0 list-none p-0">
             {data.timeline.map((e, i) => (
               <li

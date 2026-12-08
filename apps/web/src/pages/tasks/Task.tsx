@@ -340,10 +340,12 @@ function MakingPanel({ making, draft }: { making: Making; draft: RefObject<HTMLE
               {a.label}
             </button>
           ) : (
+            // Sending from here is not built: it happens in the chat, where Remy asks first.
             <button
               key={a.label}
               type="button"
-              disabled={a.disabled}
+              disabled
+              title="Sending happens in the chat, where Remy asks you first"
               className={`${primaryButton} disabled:opacity-60`}
             >
               {a.label}
@@ -351,6 +353,11 @@ function MakingPanel({ making, draft }: { making: Making; draft: RefObject<HTMLE
           ),
         )}
       </div>
+      {making.actions.some((a) => a.kind === 'send') && (
+        <p className="mt-2 mb-0 text-[13px] text-muted">
+          To send it, say so in the chat. Remy asks you before anything goes.
+        </p>
+      )}
     </section>
   );
 }
@@ -693,6 +700,18 @@ function TaskScreen({ id }: { id: string }) {
             <p role="alert" className={`${mono} mb-4 text-[12px] text-text`}>
               {trouble}
             </p>
+          )}
+
+          {failure && !failedStep && (
+            <div className="mb-6 max-w-[680px]">
+              <FailureCard
+                failure={failure}
+                task={view}
+                api={api}
+                reload={reload}
+                onSaid={(text) => setSaid(text)}
+              />
+            </div>
           )}
 
           {view.pause && (

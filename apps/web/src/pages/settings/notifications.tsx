@@ -54,9 +54,10 @@ export function Notifications() {
   const test = async () => {
     setSending(true);
     try {
-      await api.sendTestNotification();
+      // The server's own sentence: it knows whether anything really left the machine.
+      const r = await api.sendTestNotification();
       setSent(
-        'A test notification was sent. If nothing arrived, check that this site may send notifications.',
+        r.detail ?? 'The test was asked for. If nothing arrived, check this site may notify.',
       );
     } catch (e) {
       setSent(
@@ -99,12 +100,12 @@ export function Notifications() {
       <Row title="Overnight review" help="A summary of what ran while you were away.">
         <Time name="notify.review" text="Send it at" label="Overnight review: send it at" />
         <p className="mt-3 mb-0 text-[13px] text-muted">
-          Remy sends it at {plain(review)} every day, once quiet hours are over.
+          Remy sends it at {plain(review)} every day.
         </p>
       </Row>
       <Row
         title="Quiet hours"
-        help="Only approvals get through. Remy turns quiet mode on and off by itself at these times."
+        help="Only approvals get through while quiet mode is on. These hours are when you want quiet; Remy does not switch it by itself yet."
       >
         <div className="flex flex-wrap items-center gap-4">
           <Time name="quiet.from" text="From" label="Quiet hours from" />

@@ -6,6 +6,7 @@ import { buttonQuiet } from '../../components/ui.ts';
 import { describeError } from '../../lib/errors.ts';
 import { ago } from '../../lib/when.ts';
 import { Unavailable } from '../connect/ui.tsx';
+import { TOKEN_STORAGE_KEY } from '../welcome/SignIn.tsx';
 import { Row } from './controls.tsx';
 import type { SectionProps } from './sections.ts';
 
@@ -50,6 +51,23 @@ function Server({ data }: { data: SettingsData }) {
             <code className="mt-2 inline-block rounded-md border border-edge bg-surface px-3 py-2 font-mono text-[13px] break-all">
               {fresh}
             </code>
+            <p className="mt-2 mb-0 text-[13px] text-muted">
+              This browser keeps the old token until you switch it, or sign in again.
+            </p>
+            <button
+              type="button"
+              className={`${buttonQuiet} mt-2`}
+              onClick={() => {
+                try {
+                  window.localStorage.setItem(TOKEN_STORAGE_KEY, fresh);
+                  window.location.reload();
+                } catch {
+                  setError('This browser would not keep the new token. Copy it and sign in again.');
+                }
+              }}
+            >
+              Use it in this browser
+            </button>
           </div>
         )}
         {error && (

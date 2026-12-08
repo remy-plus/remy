@@ -448,7 +448,8 @@ export interface RemyApi {
    * it. The key goes up once and never comes back. Rejects with a plain sentence.
    */
   saveModelKey?(provider: string, key: string): Promise<ModelSaved>;
-  sendTestNotification(): Promise<void>;
+  /** Asks the server for a test notification; `detail` says honestly what was sent. */
+  sendTestNotification(): Promise<{ detail?: string }>;
   home(): Promise<HomeData>;
   review(since?: string): Promise<ReviewData>;
   /** No server route yet: marks a stopped task as done after the person checked by hand. */
@@ -708,14 +709,17 @@ export interface SchedulesData {
   away: string;
   /** For the new-schedule form. */
   runsOn: string[];
+  /** The server's time zone: schedule times are read on its clock. Absent on an older server. */
+  timeZone?: string;
   policy: { trust: TrustLevel; stopAbove: string };
 }
 export interface NewScheduleInput {
   prompt: string;
-  /** A phrase the scheduler reads, like "every Monday at 08:30". */
+  /** A phrase the scheduler reads, like "every Monday at 08:30", on the server's clock. */
   when: string;
-  timezone: string;
-  runsOn: string;
+  /** Kept for older callers; the server reads a time on its own clock and runs on this machine. */
+  timezone?: string;
+  runsOn?: string;
 }
 
 // ---- Brain ----

@@ -371,7 +371,8 @@ export function createHttpApi(opts: {
     rotateToken: () => json<{ token: string }>('/api/token/rotate', { method: 'POST', body: '{}' }),
     testModels: () =>
       json<{ ok: boolean; detail: string }>('/api/models/test', { method: 'POST', body: '{}' }),
-    sendTestNotification: () => post('/api/notifications/test'),
+    sendTestNotification: () =>
+      json<{ detail?: string }>('/api/notifications/test', { method: 'POST', body: '{}' }),
   };
   return api;
 }

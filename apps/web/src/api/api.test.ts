@@ -375,8 +375,10 @@ describe('http adapter, home to settings', () => {
     const model = stub({ ok: true, detail: 'llama3 answered.' });
     expect(await model.api.testModels()).toEqual({ ok: true, detail: 'llama3 answered.' });
     expect(model.last().url).toBe('/api/models/test');
-    const note = stub({ ok: true });
-    await expect(note.api.sendTestNotification()).resolves.toBeUndefined();
+    const note = stub({ detail: 'Nothing was sent: push is not built yet.' });
+    await expect(note.api.sendTestNotification()).resolves.toEqual({
+      detail: 'Nothing was sent: push is not built yet.',
+    });
     expect(note.last().url).toBe('/api/notifications/test');
   });
 

@@ -24,7 +24,9 @@ describe('Quiet', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Quiet.' })).toBeTruthy();
     expect(window.localStorage.getItem('remy.quiet')).toBe('true');
     expect(await screen.findByText(/3 waiting for you/)).toBeTruthy();
-    expect(screen.getByText(/until 7:00.?AM/)).toBeTruthy();
+    // The screen promises no end time: quiet hours are saved but not acted on yet.
+    expect(screen.queryByText(/until 7:00.?AM/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'turn off' })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
   });
 

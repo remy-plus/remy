@@ -303,17 +303,27 @@ function StepTwo() {
         ))}
       </ul>
       <ul className="mt-6 mb-0 grid gap-1.5 p-0 text-[13px] leading-snug text-muted">
+        {/* Without a session Settings would send the person to sign-in mid-setup, so the values
+            are just said; with one, the link really opens them. */}
         <li className="list-none">
           {spending.cap}{' '}
-          <a className="text-text underline" href="#/settings/budget">
-            Change it in Settings.
-          </a>
+          {hasToken() ? (
+            <a className="text-text underline" href="#/settings/budget">
+              Change it in Settings.
+            </a>
+          ) : (
+            'It can be changed in Settings once you sign in.'
+          )}
         </li>
         <li className="list-none">
           {spending.currency}{' '}
-          <a className="text-text underline" href="#/settings/budget">
-            Change it in Settings.
-          </a>
+          {hasToken() ? (
+            <a className="text-text underline" href="#/settings/budget">
+              Change it in Settings.
+            </a>
+          ) : (
+            'It can be changed in Settings once you sign in.'
+          )}
         </li>
       </ul>
       <SkipSetup />
@@ -328,11 +338,12 @@ function SkipSetup() {
         type="button"
         onClick={() => {
           finish();
-          window.location.hash = '#/';
+          // Without a session the front door sends you to sign-in anyway; say so here.
+          window.location.hash = hasToken() ? '#/' : '#/sign-in';
         }}
         className="cursor-pointer border-0 bg-transparent px-0 py-1.5 text-[13px] text-muted underline hover:text-text"
       >
-        Skip setup and open Remy
+        {hasToken() ? 'Skip setup and open Remy' : 'Skip setup and sign in'}
       </button>
     </p>
   );

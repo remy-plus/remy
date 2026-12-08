@@ -1,21 +1,14 @@
 // The quiet screen: the orb dims and only approvals get through. Opening it turns quiet mode on
-// (`remy.quiet`); "turn off" turns it off and goes Home. Time-based quiet hours are not acted on yet.
+// (`remy.quiet`); "turn off" turns it off and goes Home. Quiet hours are saved but not acted on
+// yet, so the screen promises nothing about a time.
 import { useEffect, useState } from 'react';
 import { type TaskListItem, useApi } from '../../api/index.tsx';
 import { Orb } from '../../components/Orb.tsx';
 import { buttonPrimary, buttonQuiet } from '../../components/ui.ts';
-import { clock } from '../../lib/when.ts';
-import { setSetting, useSetting } from '../../settings.ts';
-
-/** "07:00" (the stored value) as "7:00 AM". */
-const hhmm = (v: string) => {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(v);
-  return m ? clock(new Date(2000, 0, 1, Number(m[1]), Number(m[2]))) : v;
-};
+import { setSetting } from '../../settings.ts';
 
 export function Quiet() {
   const api = useApi();
-  const [until] = useSetting('quiet.to');
   const [tasks, setTasks] = useState<TaskListItem[] | null>(null);
 
   useEffect(() => {
@@ -42,7 +35,7 @@ export function Quiet() {
   return (
     <div className="grid min-h-dvh grid-rows-[auto_1fr_auto] px-5 py-6 sm:px-8">
       <p className="font-mono m-0 text-right text-[12px] text-muted">
-        Quiet mode · until {hhmm(until)} ·{' '}
+        Quiet mode ·{' '}
         <button
           type="button"
           onClick={() => {

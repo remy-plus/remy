@@ -141,12 +141,14 @@ export function Brain() {
     setQuery('');
   };
 
-  const chips: { id: Filter; label: string; n: number }[] = [
+  // Only the kinds this server really has: a chip that can only ever show nothing is a dead end.
+  const allChips: { id: Filter; label: string; n: number }[] = [
     { id: 'all', label: 'All', n: data.total },
     { id: 'person', label: 'People', n: data.counts.person },
     { id: 'project', label: 'Projects', n: data.counts.project },
     { id: 'how-to', label: 'How-tos', n: data.counts['how-to'] },
   ];
+  const chips = allChips.filter((c) => c.id === 'all' || c.n > 0);
 
   return (
     <div className="grid min-h-[calc(100dvh-66px)] lg:grid-cols-[minmax(0,1fr)_420px]">
@@ -161,7 +163,7 @@ export function Brain() {
             id="brain-search"
             type="search"
             className={`${field} min-w-[200px] flex-1 py-2! text-[14px]`}
-            placeholder="Search by meaning"
+            placeholder="Search notes"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -290,10 +292,12 @@ export function Brain() {
               <span className="size-2.5 rounded-full bg-text" />
               person
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full border-2 border-text bg-bg" />
-              project
-            </span>
+            {data.counts.project > 0 && (
+              <span className="flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full border-2 border-text bg-bg" />
+                project
+              </span>
+            )}
             <span className="flex items-center gap-1.5">
               <span className="size-2 rotate-45 border border-text bg-bg" />
               how-to

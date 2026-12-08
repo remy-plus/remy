@@ -942,7 +942,9 @@ export function createMockApi(): RemyApi {
     async testModels() {
       return { ok: true, detail: 'Both models answered.' };
     },
-    async sendTestNotification() {},
+    async sendTestNotification() {
+      return { detail: 'Noted. Remy does not send push messages yet, so nothing was sent.' };
+    },
   };
   return api;
 }

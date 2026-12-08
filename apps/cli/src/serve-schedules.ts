@@ -152,6 +152,8 @@ export function createSchedulesMount(deps: SchedulesMountDeps): Mount {
         ? `${recent.length} scheduled ${recent.length === 1 ? 'run' : 'runs'} started in the last day.`
         : 'No scheduled runs started in the last day.',
       runsOn: ['this machine'],
+      // When a schedule fires is read on this machine's clock, so this is the zone to show.
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       policy: {
         trust: deps.trust(),
         stopAbove: formatMoney(deps.maxCostUsd(), deps.currency()),
