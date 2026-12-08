@@ -34,8 +34,8 @@ export interface ApprovalCard {
   risk: Risk;
   reason: string;
   parked?: number;
-  /** Mock only for now: the structured preview the approval dialog shows. Without it the dialog
-   * shows `preview` as plain text. */
+  /** The structured preview the approval dialog shows, made by the server from the call. Without
+   * it the dialog shows `preview` as plain text. */
   detail?: ApprovalDetail;
 }
 

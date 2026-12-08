@@ -80,6 +80,63 @@ describe('taskView on a running task', () => {
   });
 });
 
+describe('taskView while an approval waits', () => {
+  it('gives the dialog what the call touches, its text, and what the risk means', async () => {
+    const store = new MemoryEventStore();
+    await store.createTask('t3', 'do it', {
+      model: 'm',
+      permissions: { autoApprove: [] },
+      budget: DEFAULT_BUDGET,
+      workspaceDir: '/w',
+    });
+    const lease = await store.acquireLease('t3', 'o', 1000);
+    if (!lease) throw new Error('no lease');
+    await store.append(
+      't3',
+      1,
+      [
+        {
+          type: 'model.responded',
+          step: 1,
+          calls: [
+            {
+              callId: 'c1',
+              tool: 'write_file',
+              args: { path: 'notes/a.txt', content: 'one\ntwo' },
+              argsHash: 'h',
+            },
+          ],
+          usage: { inTokens: 1, outTokens: 1 },
+          costUsd: 0,
+          latencyMs: 1,
+        },
+        {
+          type: 'policy.decided',
+          callId: 'c1',
+          decision: { kind: 'require_approval', reason: 'writes a file' },
+          risk: 'write',
+        },
+        {
+          type: 'approval.requested',
+          callId: 'c1',
+          argsHash: 'h',
+          preview: 'Write notes/a.txt',
+          risk: 'write',
+          reason: 'writes a file',
+        },
+      ],
+      lease,
+    );
+    const view = taskView(fold(await store.read('t3')), (t) => t, { running: false });
+    expect(view.pendingApproval?.detail).toEqual({
+      title: 'Change a file',
+      headers: [{ k: 'File', v: 'notes/a.txt' }],
+      body: ['one', 'two'],
+      effects: [{ label: 'What it does', value: 'Changes a file or an app.' }],
+    });
+  });
+});
+
 describe('taskView on a failed task', () => {
   it('says what happened to a wrong key in a sentence, and keeps no raw body', async () => {
     const s = await failedTask(

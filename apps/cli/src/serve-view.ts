@@ -64,6 +64,71 @@ function plainOutcome(outcome: unknown): unknown {
 }
 
 /** The folded state as a safe JSON view: no pasted text, no conversation context, no secrets. */
+/** What a risk means for the person deciding, in one line. */
+const RISK_EFFECT: Record<string, string> = {
+  read: 'Nothing: it only reads.',
+  write: 'Changes a file or an app.',
+  send_as_user: 'Sends as you, and cannot be taken back.',
+  spend_money: 'Spends money.',
+  irreversible: 'Cannot be undone.',
+};
+
+/** The words over an approval, by the kind of tool it is. */
+const DETAIL_TITLES: [RegExp, string][] = [
+  [/file|write|edit/i, 'Change a file'],
+  [/email|mail|message|send/i, 'Send something as you'],
+  [/browser|fetch|url|open/i, 'Open a page'],
+  [/computer|ssh|shell|terminal|command/i, 'Run a command'],
+];
+
+/**
+ * The structured card for a pending approval, from the call it waits on: what it touches
+ * (file, address, person), the text it would write or send, and what its risk means. Only what is
+ * really in the call; a tool with nothing to show gets no detail, and the dialog shows the preview.
+ */
+function approvalDetail(c: CallState) {
+  const a = (c.args && typeof c.args === 'object' ? c.args : {}) as Record<string, unknown>;
+  const text = (...keys: string[]) => {
+    for (const k of keys) {
+      const v = a[k];
+      if (typeof v === 'string' && v.trim()) return v;
+    }
+    return undefined;
+  };
+  const headers: { k: string; v: string }[] = [];
+  const path = text('path', 'file', 'filePath', 'filename');
+  if (path) headers.push({ k: 'File', v: clip(path, 200) });
+  const url = text('url', 'href', 'link');
+  if (url) headers.push({ k: 'Address', v: clip(url, 200) });
+  const to = text('to', 'recipient', 'email');
+  if (to) headers.push({ k: 'To', v: clip(to, 200) });
+  const subject = text('subject');
+  if (subject) headers.push({ k: 'Subject', v: clip(subject, 200) });
+  const big = text(
+    'command',
+    'content',
+    'body',
+    'text',
+    'message',
+    'draft',
+    'new_string',
+    'answer',
+  );
+  const body = big
+    ?.split('\n')
+    .slice(0, 20)
+    .map((l) => clip(l, 200));
+  if (!headers.length && !body) return undefined;
+  return {
+    title: DETAIL_TITLES.find(([re]) => re.test(c.tool))?.[1] ?? `Use ${c.tool}`,
+    ...(headers.length && { headers }),
+    ...(body && { body }),
+    ...(c.risk && {
+      effects: [{ label: 'What it does', value: RISK_EFFECT[c.risk] ?? c.risk }],
+    }),
+  };
+}
+
 /**
  * The plan the model last showed with update_plan: the step texts, and where it is.
  * Nothing is invented: without an update_plan call there is no plan.
@@ -113,6 +178,9 @@ export function taskView(
 ) {
   const plan = planOf(s);
   const helpers = helpersOf(s);
+  const pending = s.pendingApproval;
+  const pendingCall = pending ? s.calls[pending.callId] : undefined;
+  const pendingDetail = pendingCall ? approvalDetail(pendingCall) : undefined;
   const view = {
     taskId: s.taskId,
     prompt: s.prompt,
@@ -129,7 +197,9 @@ export function taskView(
       autoApprove: s.config.permissions.autoApprove,
       budget: s.config.budget,
     },
-    ...(s.pendingApproval && { pendingApproval: s.pendingApproval }),
+    ...(pending && {
+      pendingApproval: { ...pending, ...(pendingDetail && { detail: pendingDetail }) },
+    }),
     ...(s.pendingQuestion && { pendingQuestion: s.pendingQuestion }),
     ...(s.pause && { pause: s.pause }),
     ...(s.held && { held: s.held }),
