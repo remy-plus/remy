@@ -10,11 +10,12 @@ and finish real tasks without help. Every Stage 0-8 gate is passed with proof, o
 
 ## Where we are (2026-12-07)
 
-Four of nine gates are passed with evidence in V1.md: **Stages 1, 2, 3 and 5**.
+Five of nine gates are passed with evidence in V1.md: **Stages 0, 1, 2, 3 and 5** (Stage 0
+closed on 2026-12-08: the daemon comes back after a real logout/login).
 
 | Stage                | State                                    | What is left                                                                                                                                                                                                                                                            |
 | -------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0 Decide, clear desk | Gate open                                | One owner-only check: `remy daemon install` through a real logout/login (d07e309 improved the message when macOS has the login item off).                                                                                                                               |
+| 0 Decide, clear desk | **Passed** (owner, 2026-12-08)             | Nothing. The daemon came back after a real logout/login. `npm publish` of the current release is still the owner's, but it is not a Stage 0 gate item any more.                                                                                                          |
 | 1 Build the bar      | **Passed**                               | Nothing. Baselines on Mercury 3, Haiku 5.5 and Sonnet 5.5 are in docs/evals.md.                                                                                                                                                                                         |
 | 2 Make it smart      | **Passed**                               | One item still `[~]`: search on a fresh machine with no key and nothing on screen. No keyless route is reliable yet. 2026-12-07: the hidden browser now retries without filler words (fresh profile, no keys: 0 to 5 hits); a reliable keyless route is still unproven. |
 | 3 Make it learn      | **Passed**                               | Weak spot: `remy improve` has never kept an edit. Not a gate blocker, but the self-improvement idea is unproven end to end.                                                                                                                                             |
@@ -115,10 +116,10 @@ unmerged work is hiding in old branches.
 
 **How this serves the goal:** "nothing known broken" is the floor every later gate stands on.
 
-1. Owner: log out and back in, then run `launchctl list | grep remy` and check `remy daemon status`.
-   The new d07e309 message names the macOS switch if the login item is off.
-2. Owner: `npm publish` from `apps/cli` for the current release, so the install path people will use is real.
-3. Tick Stage 0's gate in V1.md once both are done.
+1. ~~Owner: log out and back in, then check the daemon.~~ Done: the owner confirmed it on
+   2026-12-08, and Stage 0's gate is ticked.
+2. Owner: `npm publish` from `apps/cli` for the current release, so the install path people will
+   use is real. (Not a Stage 0 gate item; still open.)
 
 **Verification:** the daemon comes back after login; the npm package installs.
 
@@ -250,7 +251,6 @@ Stage 1 by a wide margin.
 
 ## Blocked on the owner (batched)
 
-- Daemon through a real login (Stage 0).
 - `npm publish` for the current release and for 1.0.0.
 - The keyless-search decision (Stage 2).
 - A Windows machine, a microphone, a home server or VM, a public endpoint or tunnel (Stages 4 and 6).
