@@ -112,6 +112,13 @@ describe('BrowserPane', () => {
     expect(writeText).toHaveBeenCalledWith(TAKE_OVER_COMMAND);
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('note')).toBeNull();
+
+    // A keyboard user lands in the note, and Escape brings them back to the button.
+    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    expect(document.activeElement).toBe(screen.getByRole('note'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Take over' }));
   });
 
   it('the compact preview has no take-over button', async () => {

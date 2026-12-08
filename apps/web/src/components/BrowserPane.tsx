@@ -47,6 +47,30 @@ const small = `${buttonQuiet} px-3 py-[5px] text-[13px]`;
 function TakeOver() {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const note = useRef<HTMLDivElement>(null);
+  // Opened from the keyboard or not: focus moves into the note, Escape or a click outside closes
+  // it, and focus goes back to the button that opened it.
+  useEffect(() => {
+    if (!open) return;
+    note.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      btn.current?.focus();
+    };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (note.current?.contains(t) || btn.current?.contains(t)) return;
+      setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [open]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(TAKE_OVER_COMMAND);
@@ -59,6 +83,7 @@ function TakeOver() {
   return (
     <div className="relative">
       <button
+        ref={btn}
         type="button"
         aria-expanded={open}
         aria-controls="take-over-note"
@@ -69,6 +94,8 @@ function TakeOver() {
       </button>
       {open && (
         <div
+          ref={note}
+          tabIndex={-1}
           id="take-over-note"
           role="note"
           className="absolute right-0 z-10 mt-2 w-[min(320px,80vw)] rounded-[14px] border border-edge-hi bg-surface p-4 text-[14px] leading-[1.6] text-text"
