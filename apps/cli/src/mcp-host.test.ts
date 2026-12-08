@@ -11,7 +11,7 @@ import { createRedactor } from '@remy/tools';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cli } from './cli.ts';
 import { saveSaved } from './mcp-config.ts';
-import { startMcp } from './mcp-host.ts';
+import { startMcp, vettingFetch } from './mcp-host.ts';
 import { openSecretStore } from './mcp-secrets.ts';
 
 let home: string;
@@ -299,5 +299,31 @@ describe('startMcp', () => {
     expect(host.remove('a')).toMatch(/Removed a/);
     expect(host.list().map((r) => r.name)).toEqual(['b']);
     await host.close();
+  });
+});
+
+describe('the fetch remote servers use', () => {
+  const answer = (hosts: Record<string, string[]>) => async (h: string) => hosts[h] ?? [];
+  it('refuses a name that resolves to a private address, before any request', async () => {
+    const sent: string[] = [];
+    const base = (async (input: string | URL | Request) => {
+      sent.push(String(input));
+      return new Response('ok');
+    }) as typeof fetch;
+    // The rebinding answer: one public address and one private.
+    const guarded = vettingFetch(
+      answer({ 'rebind.example': ['93.184.216.34', '127.0.0.1'] }),
+      base,
+    );
+    await expect(guarded('https://rebind.example/mcp')).rejects.toThrow(/private address/);
+    expect(sent).toEqual([]);
+  });
+  it('lets a public name and a deliberate local address through', async () => {
+    const base = (async () => new Response('ok')) as typeof fetch;
+    const guarded = vettingFetch(answer({ 'public.example': ['93.184.216.34'] }), base);
+    expect((await guarded('https://public.example/mcp')).status).toBe(200);
+    // A literal address or localhost is the person's own choice, not a name that changed.
+    expect((await guarded('http://127.0.0.1:3000/mcp')).status).toBe(200);
+    expect((await guarded('http://localhost:3000/mcp')).status).toBe(200);
   });
 });

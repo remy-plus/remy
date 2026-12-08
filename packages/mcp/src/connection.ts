@@ -64,6 +64,8 @@ export interface McpConnectionOptions {
   authProvider?: OAuthClientProvider | undefined;
   /** Replaces the stdio / HTTP transport. Called again on every (re)connect. Used by tests. */
   createTransport?: () => Transport | Promise<Transport>;
+  /** The fetch the HTTP transport uses (the host can vet addresses with it). Defaults to the global one. */
+  fetch?: typeof fetch;
   clientVersion?: string;
 }
 
@@ -162,6 +164,7 @@ export class McpConnection implements McpCaller {
     return new StreamableHTTPClientTransport(new URL(c.url), {
       ...(c.headers ? { requestInit: { headers: c.headers } } : {}),
       ...(this.#opts.authProvider ? { authProvider: this.#opts.authProvider } : {}),
+      ...(this.#opts.fetch ? { fetch: this.#opts.fetch } : {}),
     });
   }
 

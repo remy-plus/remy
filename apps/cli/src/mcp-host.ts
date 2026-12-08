@@ -7,8 +7,11 @@
 // listed, so they are there on the next model step. A server that fails produces one note; the rest
 // are unaffected. Secrets are filled in here and registered with the redactor; nothing that leaves
 // this file (notes, debug records) carries one.
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import type { Tool, ToolRegistry } from '@remy/core';
 import { isStdio, type McpConnectionOptions, McpManager, type McpServerConfig } from '@remy/mcp';
+import { isPrivateAddress } from '@remy/tools';
 import type { ConnectionRow, ConnectionsApi } from './connections-view.ts';
 import {
   type DeclaredServer,
@@ -24,6 +27,41 @@ import type { SecretStore } from './mcp-secrets.ts';
 /** How long startup waits for servers before carrying on without the slow ones. */
 export const MCP_START_BUDGET_MS = 3_000;
 
+/**
+ * The fetch every remote MCP server goes through. An address can change after it was saved (or
+ * added), so the name is resolved again here: one that now answers with a private address is
+ * refused, which is what a DNS-rebinding server would rely on. A literal address or localhost is
+ * a deliberate local server and is left alone; the fetch itself reports what will not connect.
+ */
+export function vettingFetch(
+  resolveHost: (host: string) => Promise<string[]>,
+  base: typeof fetch = fetch,
+): typeof fetch {
+  return async (input, init) => {
+    const raw = input instanceof Request ? input.url : String(input);
+    let url: URL | undefined;
+    try {
+      url = new URL(raw);
+    } catch {}
+    if (url && (url.protocol === 'http:' || url.protocol === 'https:')) {
+      const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+      if (host !== 'localhost' && !host.endsWith('.localhost') && !isIP(host)) {
+        let found: string[];
+        try {
+          found = await resolveHost(host);
+        } catch {
+          found = []; // a name that does not resolve is the fetch's own error to report
+        }
+        if (found.some(isPrivateAddress))
+          throw new Error(
+            `${host} points to a private address, so Remy will not connect to it. If that server is on your own network, use its IP address instead.`,
+          );
+      }
+    }
+    return base(input, init);
+  };
+}
+
 /** How long closing waits for servers to say goodbye. */
 const CLOSE_WAIT_MS = 1_500;
 
@@ -38,6 +76,8 @@ export interface McpHostDeps {
   addSecret: (name: string, value: string) => void;
   /** Replaces the transports (tests). */
   options?: (name: string) => McpConnectionOptions;
+  /** A host name's addresses (tests); the real resolver otherwise. */
+  resolveHost?: (host: string) => Promise<string[]>;
   budgetMs?: number;
   /** Opens a sign-in page in the browser; false when it could not (tests replace it). */
   openUrl?: (url: string) => Promise<boolean>;
@@ -121,9 +161,14 @@ export function startMcp(deps: McpHostDeps): McpHost {
       sourceOf(server) === 'saved' ? 'saved' : 'config',
     );
 
+  const guardedFetch = vettingFetch(
+    deps.resolveHost ?? (async (h) => (await lookup(h, { all: true })).map((a) => a.address)),
+  );
+
   /** OAuth for a remote server that signs in: stored tokens in, no browser while Remy runs. */
   const optionsFor = (name: string, config: McpServerConfig): McpConnectionOptions => {
-    const base = deps.options?.(name) ?? {};
+    const asked = deps.options?.(name) ?? {};
+    const base: McpConnectionOptions = isStdio(config) ? asked : { fetch: guardedFetch, ...asked };
     if (isStdio(config) || config.auth !== 'oauth') return base;
     const provider = new RemyOAuthProvider({
       server: name,
