@@ -55,12 +55,14 @@ track with `~/.remy-private/spend.py`.
   50+ findings; the high and medium ones are fixed and committed (strict bodies, tighter ids, plain
   refusals, paced ssh tests, extend held to the month's cap, dead ends and lost words in the web app,
   honest notification and schedule copy, the plan and helpers sent by the server).
-- **Still open from the audits**, in the order I would do them: re-check a saved URL server's address
-  when it connects (DNS can change after it was added); session tokens never expire; a download
-  reads up to 25 MB into memory with no concurrency cap; the webhook listener checks no Host when
-  bound beyond loopback; the approval dialog's structured detail is mock only; call times and labels
-  in the trace are not sent; "Last sign-ins" in Settings is always empty (sessions are not recorded
-  with a time and place); push notifications do not exist yet.
+- **Every actionable audit finding is closed**: the saved URL server is re-checked at connect time,
+  sessions expire after 30 days and are recorded with a time and place, downloads are capped at
+  three at once, the webhook listener checks Host beyond loopback, the approval dialog gets real
+  structured detail, calls carry their time, and the web app's dead ends, lost text and dishonest
+  copy are fixed. What remains is by design or not built: file upload in the web chat, push
+  notifications, the Command center layout and light theme (parked by the owner), connecting
+  command/Docker/Boat machines from the web (the hard rule keeps that in the terminal), and a full
+  browser-suite run in real Chrome.
 
 ## Progress (2026-12-07, first session on this plan)
 
