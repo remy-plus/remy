@@ -83,8 +83,9 @@ export interface TaskView {
   acknowledged?: boolean;
   calls: CallView[];
   running: boolean;
-  /** Mock only for now (no server route): the helper tasks, the failure explanation, the answer with
-   * its sources, and the draft being made. Screens show them only when present. */
+  /** The plan from the model's update_plan call and the helpers from its delegate calls, when
+   * the server has them; the failure explanation, the answer with its sources and the draft being
+   * made are still mock only. Screens show them only when present. */
   plan?: TaskPlan;
   helpers?: HelperView[];
   found?: string;

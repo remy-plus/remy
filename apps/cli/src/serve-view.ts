@@ -64,11 +64,55 @@ function plainOutcome(outcome: unknown): unknown {
 }
 
 /** The folded state as a safe JSON view: no pasted text, no conversation context, no secrets. */
+/**
+ * The plan the model last showed with update_plan: the step texts, and where it is.
+ * Nothing is invented: without an update_plan call there is no plan.
+ */
+function planOf(s: TaskState) {
+  const last = Object.values(s.calls)
+    .filter((c) => c.tool === 'update_plan')
+    .sort((a, b) => a.step - b.step)
+    .at(-1);
+  const steps = (last?.args as { steps?: { text?: unknown; status?: unknown }[] } | undefined)
+    ?.steps;
+  if (!Array.isArray(steps) || steps.length === 0) return undefined;
+  const texts = steps.map((x, i) =>
+    typeof x.text === 'string' && x.text ? x.text : `Step ${i + 1}`,
+  );
+  const doing = steps.findIndex((x) => x.status === 'doing');
+  const done = steps.filter((x) => x.status === 'done' || x.status === 'skipped').length;
+  return { steps: texts, current: doing >= 0 ? doing : Math.min(done, texts.length - 1) };
+}
+
+/** Helpers this task started, from its own delegate calls: the parent cannot see inside them. */
+function helpersOf(s: TaskState) {
+  return Object.values(s.calls)
+    .filter((c) => c.tool === 'delegate')
+    .sort((a, b) => a.step - b.step)
+    .map((c, i) => {
+      const args = c.args as { role?: unknown; task?: unknown } | undefined;
+      const r = c.result;
+      const note = r
+        ? clip((r.ok ? r.content : r.error).trim() || 'It could not finish.', 200)
+        : typeof args?.task === 'string'
+          ? clip(args.task, 200)
+          : '';
+      return {
+        name: typeof args?.role === 'string' && args.role ? args.role : `Helper ${i + 1}`,
+        status: r ? (r.ok ? 'done' : 'stopped') : c.inFlight ? 'working' : 'waiting',
+        note,
+        progress: r ? 1 : c.inFlight ? 0.5 : 0,
+      };
+    });
+}
+
 export function taskView(
   s: TaskState,
   redact: Redact,
   extra: { running: boolean; outcome?: unknown },
 ) {
+  const plan = planOf(s);
+  const helpers = helpersOf(s);
   const view = {
     taskId: s.taskId,
     prompt: s.prompt,
@@ -91,6 +135,8 @@ export function taskView(
     ...(s.held && { held: s.held }),
     ...(s.final && { final: { ...s.final, reason: plainReason(s.final.reason) } }),
     ...(s.acknowledged && { acknowledged: true }),
+    ...(plan && { plan }),
+    ...(helpers.length && { helpers }),
     calls: Object.values(s.calls).map(callView),
     running: extra.running,
     ...(extra.outcome !== undefined && { outcome: plainOutcome(extra.outcome) }),
