@@ -52,6 +52,12 @@ export function takeCodeFromAddress(): string | undefined {
   return code || undefined;
 }
 
+/**
+ * Why the last one-time link failed, kept across the remount that happens when the code is taken
+ * out of the address bar: the route is keyed by path, so the new path starts with fresh state.
+ */
+let linkProblem = '';
+
 const reload = () => {
   window.location.hash = '#/';
   window.location.reload();
@@ -69,7 +75,11 @@ export function SignIn({
   const [api] = useState(() => probe ?? probeFor(context));
   const id = useId();
   const [token, setToken] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => {
+    const said = linkProblem;
+    linkProblem = '';
+    return said;
+  });
   const [busy, setBusy] = useState(false);
   const [health, setHealth] = useState<Health | 'down' | null>(null);
   const [running, setRunning] = useState<number | null>(null);
@@ -93,12 +103,18 @@ export function SignIn({
           setError('This browser would not keep the sign-in. Allow site data, then try again.');
           return;
         }
+        linkProblem = '';
         setSetting('onboarded', true);
         onSignedIn();
       })
-      .catch((err) =>
-        setError(describeError(err, 'That sign-in link did not work. Paste your access token.')),
-      )
+      .catch((err) => {
+        // Kept for the remount too: the code is already out of the address bar by now.
+        linkProblem = describeError(
+          err,
+          'That sign-in link did not work. Paste your access token.',
+        );
+        setError(linkProblem);
+      })
       .finally(() => setSigningIn(false));
   }, [api, onSignedIn]);
 

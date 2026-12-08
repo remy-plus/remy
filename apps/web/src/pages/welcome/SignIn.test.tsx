@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App.tsx';
 import { a11yProblems } from '../../a11y.testing.ts';
@@ -194,6 +194,18 @@ describe('SignIn', () => {
       expect(saved()).toBeNull();
       expect(onSignedIn).not.toHaveBeenCalled();
       expect(screen.getByLabelText('Access token')).toBeTruthy();
+    });
+
+    it('keeps the reason through the remount that happens when the code leaves the address', async () => {
+      arrive('#/sign-in?code=old-code');
+      show(linkServer());
+      await screen.findByRole('alert');
+      // In the app the route is keyed by path, so taking the code out remounts it.
+      cleanup();
+      show(linkServer());
+      expect((await screen.findByRole('alert')).textContent).toContain(
+        'expired or was already used',
+      );
     });
 
     it('signs in from a phone on the home network: the code goes in the body to that address, never in a URL', async () => {

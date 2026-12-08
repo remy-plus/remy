@@ -24,6 +24,23 @@ export function useFirstRun(path: string) {
   }, [path]);
 }
 
+/** Set when the person skips setup: the gate leaves them alone for the rest of this visit. */
+const SKIP_KEY = 'remy.skipModelGate';
+export const skipModelGate = () => {
+  try {
+    window.sessionStorage.setItem(SKIP_KEY, '1');
+  } catch {
+    // No storage: the gate may ask once more, which is only a nuisance.
+  }
+};
+const gateSkipped = () => {
+  try {
+    return window.sessionStorage.getItem(SKIP_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
 /**
  * A person who has a session but no model sees the setup screen, once per visit to the app: the
  * chat cannot answer without one, and "run remy login" is not something to ask of a first visit.
@@ -34,7 +51,7 @@ export function useModelGate(path: string) {
   const api = useApi();
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current) return;
+    if (asked.current || gateSkipped()) return;
     if (api.kind !== 'http' || !api.modelSetup || !hasToken()) return;
     const { name } = matchRoute(path);
     if (name !== 'home') return;

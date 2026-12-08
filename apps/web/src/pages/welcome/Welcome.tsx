@@ -16,7 +16,7 @@ import { announceChatsChanged } from '../../lib/chat-events.ts';
 import { describeError } from '../../lib/errors.ts';
 import { firstSuggestions, spendingLine } from '../../lib/suggestions.ts';
 import { setSetting, useSetting } from '../../settings.ts';
-import { hasToken } from './useFirstRun.ts';
+import { hasToken, skipModelGate } from './useFirstRun.ts';
 
 const STEPS = ['Connect a model', 'Ask for something'];
 const LABELS = [
@@ -30,11 +30,13 @@ const CAPTION: [string, string][] = [
 
 const finish = () => setSetting('onboarded', true);
 
-function Trace({ at }: { at: number }) {
+function Trace({ at, done: doneUpTo }: { at: number; done?: number }) {
   return (
     <ol aria-label="Setup steps" className="m-0 p-0">
       {STEPS.map((label, i) => {
-        const done = i < at;
+        // An earlier step is only ticked when it is really done: step 2 without a model
+        // must not claim step 1 finished.
+        const done = i < at && (doneUpTo === undefined || i < doneUpTo);
         const current = i === at;
         return (
           <li
@@ -59,11 +61,14 @@ function Trace({ at }: { at: number }) {
 
 function Frame({
   at,
+  done,
   title,
   lead,
   children,
 }: {
   at: number;
+  /** How many steps are really done, when that differs from the step shown. */
+  done?: number;
   title: string;
   lead: string;
   children: ReactNode;
@@ -78,7 +83,7 @@ function Frame({
             <AsciiMark fallback={<Logo size="min(8px, 2.5vw)" />} />
           </a>
           <div className="mt-9">
-            <Trace at={at} />
+            <Trace at={at} done={done} />
           </div>
           <h1 className="mt-10 mb-0 text-[34px] leading-[1.15] font-medium tracking-tight">
             {title}
@@ -220,6 +225,19 @@ function StepTwo() {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  // Whether step 1 is really done: only the server knows, and without a session it is not asked.
+  const [hasModel, setHasModel] = useState(false);
+  useEffect(() => {
+    if (!hasToken() || !api.modelSetup) return;
+    let live = true;
+    api.modelSetup().then(
+      (d) => live && setHasModel(d.ready),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
   useEffect(() => {
     // Onboarding is reachable without a session, and a 401 here would send the person to sign-in
     // mid-setup. So ask only when there is a session to ask with; otherwise claim nothing.
@@ -254,6 +272,7 @@ function StepTwo() {
   return (
     <Frame
       at={1}
+      done={hasModel ? 1 : 0}
       title="You are set. What do you need done?"
       lead={`I can search the web, read pages and work with files in my own folder. ${oneLine(connected)} Add Gmail, Calendar and more any time in Connections.`}
     >
@@ -337,6 +356,7 @@ function SkipSetup() {
       <button
         type="button"
         onClick={() => {
+          skipModelGate();
           finish();
           // Without a session the front door sends you to sign-in anyway; say so here.
           window.location.hash = hasToken() ? '#/' : '#/sign-in';

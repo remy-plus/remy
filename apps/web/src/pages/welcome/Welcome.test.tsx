@@ -8,6 +8,8 @@ import { createMockApi } from '../../api/mock.ts';
 afterEach(() => {
   window.location.hash = '';
   window.localStorage.removeItem('remy.token');
+  // A skip lasts one visit; each test is a new one.
+  window.sessionStorage.clear();
 });
 
 /** Onboarding is reachable without a session; these tests say which case they mean. */
@@ -333,6 +335,12 @@ describe('Welcome step 2: the first answer', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Skip setup and sign in' }));
     expect(window.localStorage.getItem('remy.onboarded')).toBe('true');
     expect(window.location.hash).toBe('#/sign-in');
+  });
+
+  it('ticks step 1 on step 2 only when a model is really set', async () => {
+    openWith(withoutModel().api, '#/welcome/2');
+    await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(screen.queryByText('(done)')).toBeNull());
   });
 
   for (const step of ['1', '2']) {
