@@ -97,6 +97,8 @@ export interface ServeDeps {
   onTurnEnd?: () => void;
   /** Runs before a task is created; throw an HttpError to refuse (the monthly cap). */
   beforeStart?: () => Promise<void>;
+  /** Runs before a task's limits are raised; throw an HttpError to refuse (the monthly cap). */
+  beforeExtend?: (more: { steps?: number; costUsd?: number; wallMs?: number }) => Promise<void>;
   /** The saved SHA-256 of the token, read on every request so a rotation takes effect at once. */
   tokenHash(): string | undefined;
   /** SHA-256 hashes of session tokens made by one-time sign-in links; also read on every request. */
@@ -703,6 +705,7 @@ export function createServe(deps: ServeDeps) {
         return reply(200, { ok: true });
       }
       const b = await bodyOf(req, extendBody, true);
+      await deps.beforeExtend?.(b);
       await whenFree(() => runtime.extend(id, b, by));
       ensureRun(id);
       return reply(200, { ok: true });
@@ -778,14 +781,36 @@ export function createServe(deps: ServeDeps) {
       gone = true;
       streams.delete(res);
     });
-    res.write('retry: 2000\n\n');
+    // A screen that reads slowly must not make the buffer grow without bound: a write that
+    // returns false is waited on ('drain'), and live words are dropped meanwhile (the stored
+    // answer comes later anyway).
+    let blocked = false;
+    const push = (chunk: string) => {
+      if (gone || res.writableEnded) return;
+      blocked = !res.write(chunk);
+    };
+    res.on('drain', () => {
+      blocked = false;
+    });
+    const drained = () =>
+      new Promise<void>((r) => {
+        if (!blocked || gone) return r();
+        const done = () => {
+          res.off('drain', done);
+          res.off('close', done);
+          r();
+        };
+        res.once('drain', done);
+        res.once('close', done);
+      });
+    push('retry: 2000\n\n');
     if (over) return void res.end();
     // Words on their way go out the moment they are written. They carry no `id:`, so a
     // reconnecting screen asks for stored events only and never counts them.
     const unlive = deps.live?.subscribe(
       id,
       liveWriter(redact, (m) => {
-        if (!gone && !res.writableEnded) res.write(`data: ${JSON.stringify(m)}\n\n`);
+        if (!blocked) push(`data: ${JSON.stringify(m)}\n\n`);
       }),
     );
     res.on('close', () => unlive?.());
@@ -794,8 +819,10 @@ export function createServe(deps: ServeDeps) {
       const events: StoredEvent[] = pending ?? (await store.read(id, next));
       pending = undefined;
       for (const e of events) {
+        await drained();
+        if (gone) return;
         const data = JSON.stringify(redactDeep({ seq: e.seq, at: e.at, event: e.event }, redact));
-        res.write(`id: ${e.seq}\ndata: ${data}\n\n`);
+        push(`id: ${e.seq}\ndata: ${data}\n\n`);
         next = e.seq + 1;
         if (e.event.type === 'task.finished') {
           res.end();
@@ -809,7 +836,9 @@ export function createServe(deps: ServeDeps) {
       await sleep(pollMs);
       quiet += pollMs;
       if (quiet >= 15_000) {
-        res.write(': keepalive\n\n');
+        await drained();
+        if (gone) return;
+        push(': keepalive\n\n');
         quiet = 0;
       }
     }

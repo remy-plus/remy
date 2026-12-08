@@ -151,6 +151,7 @@ import {
   openCredentials,
   realExec,
 } from './credentials.ts';
+import { formatMoney } from './currency.ts';
 import { TICK_MS, tick } from './daemon.ts';
 import { debugModel, openDebug } from './debug.ts';
 import { demoModel } from './demo.ts';
@@ -2751,6 +2752,16 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
                 );
               await assertUnderMonthlyCap(webPrefs, spend);
               monthLeft = await monthRemaining(webPrefs, spend);
+            },
+            // Raising a task's limit must not walk around the month's cap.
+            beforeExtend: async (more) => {
+              if (more.costUsd === undefined) return;
+              const left = await monthRemaining(webPrefs, spend);
+              if (more.costUsd > left)
+                throw new HttpError(
+                  402,
+                  `This month has ${formatMoney(left, webPrefs.get().currency)} left. Ask for less, raise the monthly limit, or wait until next month.`,
+                );
             },
             onTurnEnd: () => lastSeen().touch(),
             tokenHash: () => serveTokenHash(home),

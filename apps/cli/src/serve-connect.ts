@@ -384,9 +384,32 @@ export function createConnectMount(deps: ConnectMountDeps): Mount {
     return ok();
   }
 
+  // One ssh attempt at a time, and a short gap between them: each one is a real process and a
+  // network attempt, so a stolen token must not be able to fan them out.
+  const TEST_GAP_MS = 5_000;
+  let testing = false;
+  let lastTest = Number.NEGATIVE_INFINITY;
+
   async function testMachine(req: Parameters<Mount>[0]['req']) {
     const m = await jsonBody(req, machineBody);
+    // Checked first: a bad address is a 400 and costs no ssh attempt.
     const { computer } = checkedMachine(m, 10, exec);
+    const now = Date.now();
+    if (testing || now - lastTest < TEST_GAP_MS)
+      throw new HttpFail(429, 'One machine test at a time. Try again in a few seconds.');
+    testing = true;
+    lastTest = now;
+    try {
+      return await runTest(m, computer);
+    } finally {
+      testing = false;
+    }
+  }
+
+  async function runTest(
+    m: z.infer<typeof machineBody>,
+    computer: ReturnType<typeof checkedMachine>['computer'],
+  ) {
     const target = `${m.user}@${m.host}`;
     const r = await computer.run('true', { timeoutMs: 15_000 });
     if (r.exitCode === 0 && !('timedOut' in r && r.timedOut))

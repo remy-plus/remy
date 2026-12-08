@@ -444,6 +444,15 @@ describe('machines', () => {
 
   const m = { name: 'home-server', host: 'home.example.com', user: 'remy' };
 
+  it('runs one machine test at a time, not a burst', async () => {
+    const { kit } = await start();
+    const body = { name: 'home-server', host: 'home.example.com', user: 'remy' };
+    expect((await kit.api('/api/machines/test', { body })).status).toBe(200);
+    const again = await kit.api('/api/machines/test', { body });
+    expect(again.status).toBe(429);
+    expect(again.json.error).toContain('One machine test at a time');
+  });
+
   it('tests with ssh through sshComputer: batch mode, strict host keys, 10 s, "true"', async () => {
     const { kit, calls } = await start();
     const r = await kit.api('/api/machines/test', { body: { ...m, port: 2222 } });
