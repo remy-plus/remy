@@ -239,9 +239,11 @@ export function Brain() {
                 className="absolute grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center border-0 bg-transparent p-0"
               >
                 <Marker kind={n.kind} on={on} />
+                {/* The one you chose is never cut: its whole title is what you are deciding on. */}
                 <span
                   aria-hidden="true"
-                  className={`${mono} pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] [text-shadow:0_0_4px_var(--surface),0_0_4px_var(--surface)] ${side(n.x, on)} ${on ? 'text-[13px] text-text max-sm:max-w-[130px] max-sm:truncate' : near ? 'text-text max-sm:max-w-[130px] max-sm:truncate' : 'max-w-[170px] truncate text-muted'} ${on ? 'block' : 'hidden sm:block'}`}
+                  title={n.title}
+                  className={`${mono} pointer-events-none absolute top-1/2 -translate-y-1/2 text-[11px] [text-shadow:0_0_4px_var(--surface),0_0_4px_var(--surface)] ${side(n.x, on)} ${on ? 'block max-w-[180px] whitespace-normal text-[13px] text-text' : near ? 'max-sm:max-w-[130px] truncate whitespace-nowrap text-text max-sm:truncate' : 'max-w-[170px] truncate whitespace-nowrap text-muted'} ${on ? '' : 'hidden sm:block'}`}
                 >
                   {n.title}
                 </span>
