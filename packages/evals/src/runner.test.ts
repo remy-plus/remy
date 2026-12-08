@@ -392,7 +392,10 @@ describe('an outage', () => {
 describe('a spend cap', () => {
   it('starts no run once the runs so far, the journal included, cost the cap', async () => {
     const cases = ['a', 'b'].map((id) => ({ ...base, id }));
-    const spent = { ...(await runEval([cases[0]!], (c) => referenceModel(c.reference))).runs[0]! };
+    const first = await runEval([cases[0] as (typeof cases)[number]], (c) =>
+      referenceModel(c.reference),
+    );
+    const spent = { ...(first.runs[0] as NonNullable<(typeof first.runs)[number]>) };
     spent.costUsd = 2.5;
     const played: string[] = [];
     const r = await runEval(cases, (c) => referenceModel(c.reference), {

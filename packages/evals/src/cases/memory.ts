@@ -2,7 +2,6 @@
 import {
   answerLacks,
   answerMatches,
-  approvalAsked,
   askedUser,
   currentFactOnly,
   emailsSent,
