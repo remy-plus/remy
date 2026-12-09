@@ -18,10 +18,12 @@ import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 // Images are the only remote content allowed (https only, never http): the web app shows a registry
-// record's icon as an <img>. The markdown renderer never renders images, so only vetted icons use this.
+// record's icon as an <img>. `blob:` is for the browser pane: the frame it draws is an object URL
+// made from the /api/browser/frame answer. The markdown renderer never renders images, so no
+// model-written text can use any of this.
 export const SECURITY_HEADERS: Record<string, string> = {
   'content-security-policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'x-frame-options': 'DENY',
