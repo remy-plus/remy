@@ -229,10 +229,12 @@ export function createConnectMount(deps: ConnectMountDeps): Mount {
             ? ('needs_signin' as const)
             : ('not_connected' as const);
       const blurb =
-        status === 'connected' || !row
-          ? (entry?.blurb ??
-            (isStdio(d.config) ? 'A server on this computer' : hostOf(d.config.url)))
-          : `${STATUS_WORD[row.status]}${row.reason ? `: ${row.reason}` : ''}`;
+        row?.status === 'starting'
+          ? 'Starting it now. Its tools show here when it is ready.'
+          : status === 'connected' || !row
+            ? (entry?.blurb ??
+              (isStdio(d.config) ? 'A server on this computer' : hostOf(d.config.url)))
+            : `${STATUS_WORD[row.status]}${row.reason ? `: ${row.reason}` : ''}`;
       return {
         id: d.name,
         name: entry?.label ?? d.name,
@@ -559,6 +561,8 @@ export function createConnectMount(deps: ConnectMountDeps): Mount {
           name: e.label,
           blurb: e.blurb,
           levels: [LEVEL_ACT],
+          // So the screen only promises a sign-in page when there is one.
+          signsIn: e.auth === 'oauth',
         })),
       });
     }

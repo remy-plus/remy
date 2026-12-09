@@ -101,9 +101,11 @@ export function AddConnection() {
                 <AppLogo id={app.id} name={app.name} size={32} />
                 <div>
                   <h2 className="m-0 text-[22px] font-normal leading-tight">Connect {app.name}</h2>
-                  <p className="m-0 text-[14px] text-muted">
-                    You will sign in on {app.name}’s own page.
-                  </p>
+                  {app.signsIn !== false && (
+                    <p className="m-0 text-[14px] text-muted">
+                      You will sign in on {app.name}’s own page.
+                    </p>
+                  )}
                 </div>
               </div>
               <div role="radiogroup" aria-labelledby={`${groupId}-label`}>

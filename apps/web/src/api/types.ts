@@ -616,6 +616,8 @@ export interface CatalogApp {
   blurb: string;
   spendsMoney?: boolean;
   levels: { id: PermissionLevel; label: string; detail: string }[];
+  /** Connecting it opens the app's own sign-in page. Absent on an older server. */
+  signsIn?: boolean;
 }
 /** One app from the official registry, as the web app shows it. */
 export interface RegistryApp {
