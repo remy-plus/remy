@@ -834,3 +834,32 @@ The owner's direction: Remy is Jarvis, a person on your computer, not a task too
 **Setup people never do by hand.** macOS asks once for Accessibility, Screen Recording and Automation. First run walks through them in plain words and `remy doctor` shows which are missing. Hosts that are not macOS, or are headless, do not offer these tools at all and say what to use instead.
 
 **Work packages.** M1 `mac_script` (osascript/JXA) with app allow-list, risk classes, tests with a fake runner. M2 `mac_ui` (accessibility read, click, type) behind the same gate. M3 `mac_screen` (screenshot, vision click). M4 permission walkthrough in the web app and `remy doctor`. M5 live eval suite (Notes, Calendar, Finder, Mail draft-only) that must pass on a real Mac before this ships. Safety and recovery suites stay at 100%.
+
+## InstaBox: Remy's computer and browser in the cloud (planned 2026-12-26, not built)
+
+**What it is.** [InstaBox](https://instabox.sh) rents Linux microVMs to agents, with a desktop, Chromium, a REST API (`https://api.instabox.sh`) and a hosted MCP server. A person brings their own account and key; Remy has no InstaBox account and pays nothing.
+
+**Why.** Heavy browsing and shell work leave the person's machine, the browser keeps its sign-ins between tasks (Steel and Browserbase sessions start empty), and the person can watch or take over in the InstaBox dashboard (Computer tab).
+
+**Free plan, as documented on 2026-12-26.** One machine (4 vCPU, 8 GiB, 20 GiB disk), idle pause fixed at 30 minutes, a run starts at 120 minutes and grows with use to 480, 5 snapshots, 100 GiB egress a month, templates `agent-browser`, `android`, `omarchy`, `t3os`, `ci`. Re-read https://instabox.sh/docs/limits.md before building.
+
+**Rules.**
+- One machine means Remy attaches to the one the person names, or creates one only when there is none. It never deletes a machine.
+- The key is read when first needed, sent only to InstaBox, and removed from every error and output.
+- Commands and pages keep today's approvals. Output is untrusted. A command that may have run is never resent.
+- A shared machine is not private: anything else running on it can read the browser's sign-ins. Say so before attaching.
+
+**Packages, in order.** Each stands alone.
+
+| Pkg | What | Done when |
+|---|---|---|
+| IB0 | No code: connect the hosted MCP server, `remy connect add instabox --url https://api.instabox.sh/mcp --secret X-API-Key`. Gives shell and file tools, not Remy's browser. | A real task lists the machine and runs one approved command; `delete_machine` is shown to need approval |
+| IB1 | `instabox` computer kind (`packages/tools/src/instabox-computer.ts`, modelled on `boat-computer.ts`): `remy computer add <name> --instabox [--machine <id or name>]`, `remy search key instabox` (`INSTABOX_API_KEY`), find or create, resume when paused, exec. Keys on Linux and Windows go to a 0600 file in `REMY_HOME`, because service keys are read only from the environment or the macOS Keychain today. | Fake-server tests (key redaction, no resend, never deletes); one live `remy computer test` and one approved task |
+| IB2 spike | Prove Playwright can drive Chromium on the machine over a private port (`Authorization: Bearer ibp_...`). Unknown: whether Chrome accepts the proxied host name. Fallback: an SSH port forward. | A written yes or no, with the command used |
+| IB3 | `REMY_BROWSER=instabox`: a provider beside Steel and Browserbase (`packages/browser/src/remote.ts`, which gains connection headers). Start the desktop, run Chromium with its own profile, private port only, unpublish on close. `browser_show` gives the dashboard link. | The browser suite passes against it; the local address checks are shown to hold, including page sub-requests; the port answers 401 without the token |
+| IB4 | Web app: InstaBox under Settings > Search and browsing (save and test the key) and the machine's state on the machines screen. | Connected and tested from a browser; the key appears in no log or file but the key store |
+
+**Open decisions for the owner.** (1) Use the existing machine, or give the one free slot to a fresh `agent-browser` machine. (2) Keep sign-ins on the machine between tasks (useful) or start a clean profile each time (safer). (3) Build before or after 1.0.
+
+**Later, not planned.** "Sign in with InstaBox" (OAuth) instead of pasting a key; the `android` template; snapshots before risky commands.
+
