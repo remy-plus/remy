@@ -14,6 +14,8 @@ export interface BoatConfig {
   size?: BoatSize;
   /** Seconds idle before Boat stops the machine (disk kept). Default 600 (10 minutes), so an unused machine stops billing soon; a trial allows 7200. */
   idleStopSeconds?: number;
+  /** Also open web pages in a browser on this machine. */
+  browser?: boolean;
 }
 
 export interface BoatDeps {
@@ -186,6 +188,33 @@ export function boatComputer(cfg: BoatConfig, deps: BoatDeps): Computer {
   return {
     name: cfg.name,
     where: `Boat cloud computer ${label} (${size}, EU)`,
+    ports: {
+      // Boat relays to loopback, so nothing has to listen on the machine's public address.
+      listenOn: '127.0.0.1',
+      async open(port, signal) {
+        const id = await setup(() => ensure(signal));
+        const made = await setup(() =>
+          api('POST', `/sandboxes/${encodeURIComponent(id)}/host`, {
+            body: { port, localhost: true, title: 'Remy browser' },
+            signal,
+          }),
+        );
+        const link = typeof made.url === 'string' ? new URL(made.url) : undefined;
+        const token = link?.searchParams.get('_token');
+        if (!link || !token)
+          throw new ComputerSetupError('Boat did not give a private address for the port.');
+        return {
+          url: link.origin,
+          headers: { cookie: `_port_auth=${token}` },
+          secrets: [token],
+        };
+      },
+      async close(port) {
+        if (!sandboxId) return;
+        await api('DELETE', `/sandboxes/${encodeURIComponent(sandboxId)}/ports/${port}`, {});
+      },
+      viewerUrl: 'https://boat.dev',
+    },
     async run(command, opts) {
       const id = await setup(() => ensure(opts.signal));
       const body = {
