@@ -869,5 +869,7 @@ The owner's direction: Remy is Jarvis, a person on your computer, not a task too
 
 **Built.** The `instabox` computer kind; one browser layer for both services (`packages/browser/src/machine-browser.ts`) with `--browser` on `remy computer add`; machine keys saved on Linux; both keys can be saved in the web app. No MCP step: the native kind replaces it.
 
-**Left.** A live run on each service (unknowns: whether InstaBox's proxy reaches the relay and leaves out an `Origin` header, which desktop display Chrome finds, whether Chrome is named as expected on `t3os`); the browser suite against a machine; testing and machine state in the web app.
+**Checked live on InstaBox.** The proxy reaches the relay, Chrome runs on the desktop of `t3os`, sign-ins persist. A paused machine is not woken by a command, so Remy resumes it.
+
+**Left.** A live run on Boat; a model task on each; the browser suite against a machine; testing and machine state in the web app.
 

@@ -65,7 +65,8 @@ machine passes through, the trial's 2-hour idle-stop limit, and how long a cold 
   kept the same way.
 - **Which machine.** With `--machine`, Remy uses that one and never makes another. Without it,
   Remy finds or makes `remy-<name>`. Remy never deletes a machine.
-- **Sleeping.** A paused machine wakes on the next command. A stopped one is started.
+- **Sleeping.** Remy starts a paused or stopped machine before using it (a command alone does
+  not wake a paused one, checked live).
 - **Removing it.** `remy computer rm` only forgets the entry.
 
 ## A browser on a cloud machine
@@ -91,5 +92,7 @@ remy computer add cloud --instabox --machine my-box --browser
   resolves on the machine.
 - When a step needs you (a password, a CAPTCHA), Remy points you to the machine's screen.
 
-**Not yet run against a real InstaBox or Boat account.** The relay and connection are tested
-with a real Chromium standing in for the machine; the two services are tested with fakes.
+**Checked live on InstaBox (2026-12-28)**, on a free-plan `t3os` machine: it was resumed, ran a
+command, opened a page, kept a cookie between two browser sessions, and answered 401 without the
+token. Not yet run with a model task or from the web app. **Boat's browser has not been run
+against a real account**; it is tested with a fake.

@@ -32,7 +32,7 @@ Universal AI agent: one chat box that gets real digital work done for anyone. Lo
 ## Status
 Newest first. Older entries: `docs/status-log.md`.
 
-- **2026-12-28.** InstaBox added as a computer, and a browser on an InstaBox or Boat machine (`--browser`, `docs/computers.md`), on branch `feat/instabox-and-boat-browser`. Owner: use the `t3os-demo` machine, keep sign-ins between tasks, ship before 1.0. **Not run against either real service yet**: needs the owner's keys (secure prompt).
+- **2026-12-28.** InstaBox added as a computer, and a browser on an InstaBox or Boat machine (`--browser`, `docs/computers.md`), on branch `feat/instabox-and-boat-browser`. Owner: use the `t3os-demo` machine, keep sign-ins between tasks, ship before 1.0. InstaBox checked live the same day (resume, command, page, cookie kept, 401 without token). Boat's browser not run live: needs the owner's key (secure prompt).
 
 - **2026-11-22.** `inimitable`, the global design skill, moved out into its own project at `~/Documents/Active Projects/Inimitable` (history carried over; `~/.claude/skills/inimitable` links there). Its decisions, plan and state live there now. Nothing in Remy depends on it.
 
