@@ -26,7 +26,6 @@ export interface MachineBrowserOptions {
   /** `InstaBox` or `Boat`. */
   service: string;
   machine: BrowserMachine;
-  chromePort?: number;
   relayPort?: number;
 }
 
@@ -80,14 +79,19 @@ for f in "$D/relay.pid" "$D/chrome.pid"; do
   rm -f "$f"
 done`;
 
-/** Starts Chrome (if it is not up) and a fresh relay, then prints Chrome's version document. */
-export function startScript(listenOn: string, chromePort: number, relayPort: number): string {
-  const probe = `curl -sf --max-time 2 http://127.0.0.1:${chromePort}/json/version`;
+/**
+ * Starts Remy's own Chrome (if it is not up) and a fresh relay, then prints the browser's address.
+ * Chrome picks a free port and writes it in Remy's profile, so another browser on the same
+ * machine is never mistaken for this one.
+ */
+export function startScript(listenOn: string, relayPort: number): string {
   return `D="$HOME/.remy-browser"
+A="$D/profile/DevToolsActivePort"
 mkdir -p "$D/profile" && chmod 700 "$D"
 cat > "$D/relay.js" <<'REMY_RELAY'
 ${RELAY}REMY_RELAY
-if ! ${probe} >/dev/null; then
+up() { [ -f "$D/chrome.pid" ] && kill -0 "$(cat "$D/chrome.pid")" 2>/dev/null && [ -s "$A" ]; }
+if ! up; then
   B="$REMY_CHROME"
   for c in chromium chromium-browser google-chrome google-chrome-stable; do
     [ -n "$B" ] || B=$(command -v "$c")
@@ -96,24 +100,26 @@ if ! ${probe} >/dev/null; then
   X=$(ls /tmp/.X11-unix 2>/dev/null | head -n 1)
   if [ -n "$X" ]; then export DISPLAY=":\${X#X}"; H=; else H=--headless=new; fi
   [ "$(id -u)" = 0 ] && H="$H --no-sandbox"
-  nohup "$B" --remote-debugging-address=127.0.0.1 --remote-debugging-port=${chromePort} \\
+  rm -f "$A"
+  nohup "$B" --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 \\
     --user-data-dir="$D/profile" --no-first-run --no-default-browser-check $H about:blank \\
     >"$D/chrome.log" 2>&1 </dev/null &
   echo $! > "$D/chrome.pid"
-  i=0; until ${probe} >/dev/null || [ $i -ge 100 ]; do sleep 0.3; i=$((i+1)); done
+  i=0; until up || [ $i -ge 100 ]; do sleep 0.3; i=$((i+1)); done
 fi
+up || { echo "Chrome did not start: $(tail -n 3 "$D/chrome.log")" >&2; exit 4; }
 [ -f "$D/relay.pid" ] && kill "$(cat "$D/relay.pid")" 2>/dev/null
 sleep 0.3
-nohup node "$D/relay.js" ${listenOn} ${relayPort} ${chromePort} >"$D/relay.log" 2>&1 </dev/null &
+nohup node "$D/relay.js" ${listenOn} ${relayPort} "$(head -n 1 "$A")" >"$D/relay.log" 2>&1 </dev/null &
 echo $! > "$D/relay.pid"
 sleep 0.5
-${probe} || { echo "Chrome did not start: $(tail -n 3 "$D/chrome.log")" >&2; exit 4; }`;
+kill -0 "$(cat "$D/relay.pid")" || { echo "The relay did not start: $(tail -n 3 "$D/relay.log")" >&2; exit 5; }
+sed -n 2p "$A"`;
 }
 
 export function createMachineBrowser(opts: MachineBrowserOptions): RemoteSessionProvider {
   const { service, machine } = opts;
-  const chromePort = opts.chromePort ?? 9222;
-  const relayPort = opts.relayPort ?? 9223;
+  const relayPort = opts.relayPort ?? 39223;
   const where = machine.ports.viewerUrl;
 
   const stop = async (): Promise<void> => {
@@ -129,21 +135,15 @@ export function createMachineBrowser(opts: MachineBrowserOptions): RemoteSession
       takeover: `This step needs you. Open your ${service} machine's screen at ${where}, finish it there, then ask Remy to carry on.`,
     }),
     async createSession() {
-      const started = await machine.run(
-        startScript(machine.ports.listenOn, chromePort, relayPort),
-        {
-          timeoutMs: START_TIMEOUT_MS,
-        },
-      );
+      const started = await machine.run(startScript(machine.ports.listenOn, relayPort), {
+        timeoutMs: START_TIMEOUT_MS,
+      });
       if (started.exitCode !== 0 || started.timedOut)
         throw new Error(
           `The browser on your ${service} machine did not start: ${started.stderr.trim().split('\n')[0] || 'no reason was given'}`,
         );
-      let path: string;
-      try {
-        const info = JSON.parse(started.stdout) as { webSocketDebuggerUrl: string };
-        path = new URL(info.webSocketDebuggerUrl).pathname;
-      } catch {
+      const path = started.stdout.trim().split('\n').pop() ?? '';
+      if (!path.startsWith('/devtools/browser/')) {
         await stop();
         throw new Error(`The browser on your ${service} machine answered in an unknown shape.`);
       }

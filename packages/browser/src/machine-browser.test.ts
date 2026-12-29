@@ -24,8 +24,7 @@ function findChromium(): string | undefined {
 }
 
 const chromePath = process.platform === 'linux' ? findChromium() : undefined;
-const CHROME_PORT = 9300 + (process.pid % 300);
-const RELAY_PORT = CHROME_PORT + 400;
+const RELAY_PORT = 9700 + (process.pid % 300);
 
 describe.skipIf(!chromePath)('a browser on a machine', () => {
   let home: string;
@@ -85,7 +84,6 @@ describe.skipIf(!chromePath)('a browser on a machine', () => {
     createMachineBrowser({
       service: 'Test',
       machine,
-      chromePort: CHROME_PORT,
       relayPort: RELAY_PORT,
     });
 
