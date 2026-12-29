@@ -12,6 +12,8 @@ import {
   type DockerConfig,
   describeComputer,
   type Exec,
+  type InstaboxConfig,
+  type InstaboxDeps,
   type SshConfig,
 } from '@remy/tools';
 import { writeComputers } from './serve-connect.ts';
@@ -25,11 +27,16 @@ export interface ComputerCommandContext {
     key?: string | undefined;
     network?: string | undefined;
     boat?: boolean | undefined;
+    instabox?: boolean | undefined;
+    machine?: string | undefined;
+    browser?: boolean | undefined;
     size?: string | undefined;
     region?: string | undefined;
   };
   /** How a Boat computer reads the person's own key. */
   boat?: BoatDeps | undefined;
+  /** How an InstaBox machine reads the person's own key. */
+  instabox?: InstaboxDeps | undefined;
   /** The `computers` of the config file Remy reads. */
   list: () => ComputerConfig[];
   /** The file `add` and `rm` write. */
@@ -46,7 +53,8 @@ const USAGE = `Usage:
   remy computer add <name> --docker <image> [--network none]
   remy computer add <name> --container <running-container>
   remy computer add <name> --ssh user@host[:port] [--key <path>]
-  remy computer add <name> --boat [--size small|default|large|xlarge]   (your own Boat key)
+  remy computer add <name> --boat [--size small|default|large|xlarge] [--browser]   (your own Boat key)
+  remy computer add <name> --instabox [--machine <name or id>] [--browser]   (your own InstaBox key)
   remy computer test <name>
   remy computer rm <name>`;
 
@@ -64,7 +72,12 @@ export async function computerCommand(c: ComputerCommandContext): Promise<number
   const make =
     c.make ??
     ((cfg: ComputerConfig) =>
-      computerFromConfig(cfg, c.exec, c.boat ?? { getKey: async () => undefined }));
+      computerFromConfig(
+        cfg,
+        c.exec,
+        c.boat ?? { getKey: async () => undefined },
+        c.instabox ?? { getKey: async () => undefined },
+      ));
   const list = c.list();
   const find = (n: string | undefined) => {
     if (!n) throw new Error(USAGE);
@@ -92,14 +105,22 @@ export async function computerCommand(c: ComputerCommandContext): Promise<number
     case 'add': {
       if (!name) throw new Error(USAGE);
       const { docker, container, ssh, key, network, boat, size, region } = c.flags;
-      const kinds = [docker, container, ssh, boat ? true : undefined].filter(
-        (v) => v !== undefined,
-      ).length;
+      const { instabox, machine, browser } = c.flags;
+      const cloud = [boat ? true : undefined, instabox ? true : undefined];
+      const kinds = [docker, container, ssh, ...cloud].filter((v) => v !== undefined).length;
       if (kinds !== 1)
-        throw new Error(`Choose one of --docker, --container, --ssh or --boat.\n${USAGE}`);
+        throw new Error(
+          `Choose one of --docker, --container, --ssh, --boat or --instabox.\n${USAGE}`,
+        );
       if (region !== undefined)
         throw new Error('Boat has no region setting: it runs in EU regions only.');
       if (size !== undefined && !boat) throw new Error('--size goes with --boat.');
+      if (machine !== undefined && !instabox) throw new Error('--machine goes with --instabox.');
+      if (browser && !boat && !instabox)
+        throw new Error('--browser goes with --boat or --instabox.');
+      const other = list.find((x) => 'browser' in x && x.browser);
+      if (browser && other)
+        throw new Error(`${other.name} is already the browser machine. Remove it first.`);
       if (list.some((x) => x.name === name))
         throw new Error(
           `There is already a machine named ${name}. Remove it first with remy computer rm ${name}.`,
@@ -115,8 +136,17 @@ export async function computerCommand(c: ComputerCommandContext): Promise<number
           kind: 'boat',
           name,
           ...(size !== undefined && { size: size as BoatSize }),
+          ...(browser && { browser }),
         };
         cfg = b;
+      } else if (instabox) {
+        const i: InstaboxConfig = {
+          kind: 'instabox',
+          name,
+          ...(machine !== undefined && { machine }),
+          ...(browser && { browser }),
+        };
+        cfg = i;
       } else if (ssh !== undefined) {
         const t = parseSshTarget(ssh);
         if (!t) throw new Error(`"${ssh}" is not user@host or user@host:port.`);
@@ -142,6 +172,14 @@ export async function computerCommand(c: ComputerCommandContext): Promise<number
       if (boat)
         c.out(
           'It uses your own Boat key (remy search key boat, or BOAT_API_KEY). Boat costs money after its 7-day trial; Remy has no Boat account and adds nothing to your bill.\n',
+        );
+      if (instabox)
+        c.out(
+          'It uses your own InstaBox key (remy search key instabox, or INSTABOX_API_KEY). Remy never deletes a machine.\n',
+        );
+      if (browser)
+        c.out(
+          'Web pages now open on that machine, and sign-ins are kept there. Anything else running on it can read them.\n',
         );
       return 0;
     }

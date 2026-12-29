@@ -1,5 +1,7 @@
 # Remote browsers
 
+To open pages on your own InstaBox or Boat machine, see [computers.md](computers.md).
+
 By default Remy opens pages in its own hidden Chrome on this computer. If you prefer, it can use a cloud browser instead: Steel or Browserbase. It is opt-in.
 
 ```

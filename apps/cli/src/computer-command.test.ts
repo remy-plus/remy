@@ -207,3 +207,18 @@ describe('remy computer add --boat', () => {
     await expect(computerCommand(t.c)).rejects.toThrow(/remy search key boat/);
   });
 });
+
+describe('remy computer add with a cloud machine', () => {
+  it('adds an InstaBox machine as the browser machine, and allows only one', async () => {
+    const first = ctx(['add', 'cloud'], {
+      flags: { instabox: true, machine: 't3os-demo', browser: true },
+    });
+    expect(await computerCommand(first.c)).toBe(0);
+    expect(saved()).toEqual([
+      { kind: 'instabox', name: 'cloud', machine: 't3os-demo', browser: true },
+    ]);
+    expect(first.text()).toContain('sign-ins are kept there');
+    const second = ctx(['add', 'other'], { flags: { boat: true, browser: true } });
+    await expect(computerCommand(second.c)).rejects.toThrow('already the browser machine');
+  });
+});

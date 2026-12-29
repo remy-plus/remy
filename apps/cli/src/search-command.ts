@@ -1,6 +1,6 @@
 // `remy search`: which route answers web search and why, `remy search key <service>` to save a
 // key in the Keychain, `remy search test [<service>]` to run one real search. A key is never printed.
-import { type Exec, keychainOff, keychainSet, realExec } from './credentials.ts';
+import { type Exec, keychainOff } from './credentials.ts';
 import {
   describeOrder,
   type KeyRoute,
@@ -11,7 +11,7 @@ import {
   SERVICES,
   type SearchPlan,
 } from './search.ts';
-import { EXTRA_KEYS, isExtraKey } from './service-keys.ts';
+import { EXTRA_KEYS, isExtraKey, saveServiceKey } from './service-keys.ts';
 
 export const TEST_QUERY = 'current Node.js LTS release';
 
@@ -20,6 +20,8 @@ export interface SearchCommandContext {
   keyStdin: boolean;
   env: Record<string, string | undefined>;
   platform?: NodeJS.Platform;
+  /** REMY_HOME, where a machine key is saved off macOS. */
+  home?: string;
   isTTY: boolean;
   out: (text: string) => void;
   plan: SearchPlan;
@@ -77,7 +79,8 @@ async function saveKey(c: SearchCommandContext, id: string | undefined): Promise
     );
   const target = extra ?? SERVICES[id as KeyRoute];
   const platform = c.platform ?? process.platform;
-  if (platform !== 'darwin' || keychainOff(c.env, Boolean(c.exec))) {
+  const fileKey = platform !== 'darwin' && (id === 'instabox' || id === 'boat') && c.home;
+  if (!fileKey && (platform !== 'darwin' || keychainOff(c.env, Boolean(c.exec)))) {
     c.out(`The Keychain is not used here. Set ${target.env} in the environment instead.\n`);
     return 1;
   }
@@ -88,8 +91,16 @@ async function saveKey(c: SearchCommandContext, id: string | undefined): Promise
     throw new Error('Run this in a terminal, or pipe the key: remy search key <id> --key-stdin.');
   value = value?.trim();
   if (!value) throw new Error('No key was given. Nothing was saved.');
-  if (!keychainSet(c.exec ?? realExec, id as string, value))
-    throw new Error('The Keychain would not take that key. Set the environment variable instead.');
+  const store = saveServiceKey(id as string, value, {
+    env: c.env,
+    home: c.home ?? '',
+    platform,
+    exec: c.exec,
+  });
+  if (store === 'file') {
+    c.out(`Saved the ${target.label} in a private file on this computer.\n`);
+    return 0;
+  }
   c.out(
     extra
       ? `Saved the ${extra.label} in the Keychain. It ${extra.use}. Check it with remy search.\n`

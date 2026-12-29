@@ -1,9 +1,11 @@
 import {
   createBrowserbaseProvider,
+  createMachineBrowser,
   createSteelProvider,
   type FetchLike,
   type RemoteSessionProvider,
 } from '@remy/browser';
+import type { Computer, ComputerConfig } from '@remy/tools';
 
 import { type Exec, keychainGet, keychainOff, realExec } from './credentials.ts';
 import { type KeySource, readServiceKey, type ServiceKeyOptions } from './service-keys.ts';
@@ -21,21 +23,70 @@ export type RemoteChoice =
   | { kind: 'remote'; provider: RemoteSessionProvider; secrets: string[] }
   | { kind: 'error'; message: string };
 
+/** The person's machines, for a browser on one of them. */
+export interface BrowserMachines {
+  list: readonly ComputerConfig[];
+  make: (cfg: ComputerConfig) => Computer;
+}
+
+const MACHINE_SERVICES = { instabox: 'InstaBox', boat: 'Boat' } as const;
+type MachineKind = keyof typeof MACHINE_SERVICES;
+const isMachineKind = (v: string | undefined): v is MachineKind => v === 'instabox' || v === 'boat';
+
 /**
- * REMY_BROWSER=steel|browserbase picks a cloud browser; anything else (or nothing) keeps Remy's
- * own browser on this computer. A missing key is an error, never a quiet switch back to local.
+ * A browser on a cloud machine: the one added with --browser, or the one REMY_BROWSER names the
+ * service of. Undefined when neither applies.
+ */
+function machineBrowser(want: string, machines?: BrowserMachines): RemoteChoice | undefined {
+  const marked = machines?.list.find((m) => 'browser' in m && m.browser);
+  if (want && !isMachineKind(want)) return undefined;
+  const cfg = want
+    ? marked?.kind === want
+      ? marked
+      : machines?.list.find((m) => m.kind === want)
+    : marked;
+  if (!cfg || !isMachineKind(cfg.kind)) {
+    if (!want || !isMachineKind(want)) return undefined;
+    return {
+      kind: 'error',
+      message: `REMY_BROWSER=${want} needs a machine. Add one with remy computer add <name> --${want} --browser.`,
+    };
+  }
+  const computer = machines?.make(cfg);
+  if (!computer?.ports) return undefined;
+  return {
+    kind: 'remote',
+    provider: createMachineBrowser({
+      service: MACHINE_SERVICES[cfg.kind],
+      machine: {
+        run: (command, o) => computer.run(command, o),
+        ports: computer.ports,
+      },
+    }),
+    secrets: [],
+  };
+}
+
+/**
+ * REMY_BROWSER=steel|browserbase|instabox|boat, or a machine added with --browser, picks a cloud
+ * browser. REMY_BROWSER=local (or nothing set up) keeps Remy's own browser on this computer. A
+ * missing key is an error, never a quiet switch back to local.
  */
 export function resolveRemoteBrowser(
   env: Record<string, string | undefined>,
   readKey: KeyReader,
   fetch?: FetchLike,
+  machines?: BrowserMachines,
 ): RemoteChoice {
   const want = (env.REMY_BROWSER ?? '').trim().toLowerCase();
-  if (!want || want === 'local') return { kind: 'local' };
+  if (want === 'local' || want === 'off') return { kind: 'local' };
+  const onMachine = machineBrowser(want, machines);
+  if (onMachine) return onMachine;
+  if (!want) return { kind: 'local' };
   if (want !== 'steel' && want !== 'browserbase')
     return {
       kind: 'error',
-      message: `REMY_BROWSER=${want} is not a browser Remy knows. Use steel, browserbase, or leave it unset.`,
+      message: `REMY_BROWSER=${want} is not a browser Remy knows. Use steel, browserbase, instabox, boat, or leave it unset.`,
     };
   const svc = SERVICES[want];
   const apiKey = readKey(svc.env, want);

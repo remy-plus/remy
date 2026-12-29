@@ -171,9 +171,16 @@ export function createLocalBrowser(opts: LocalBrowserOptions): Browser {
   async function connectRemote(remote: RemoteSessionProvider): Promise<BrowserContext> {
     const { chromium } = await import('playwright-core');
     const made = await remote.createSession();
-    const secrets = [made.cdpUrl, new URL(made.cdpUrl).searchParams.get('apiKey') ?? undefined];
+    const secrets = [
+      made.cdpUrl,
+      new URL(made.cdpUrl).searchParams.get('apiKey') ?? undefined,
+      ...(made.secrets ?? []),
+    ];
     try {
-      const b = await chromium.connectOverCDP(made.cdpUrl, { timeout: navTimeout });
+      const b = await chromium.connectOverCDP(made.cdpUrl, {
+        timeout: navTimeout,
+        ...(made.headers && { headers: made.headers }),
+      });
       const c = b.contexts()[0] ?? (await b.newContext());
       session = made;
       await guard(c);
@@ -292,6 +299,7 @@ export function createLocalBrowser(opts: LocalBrowserOptions): Browser {
   /** Relaunches the same profile with or without a window, on the same page. */
   async function relaunch(show: boolean): Promise<void> {
     if (opts.remote) {
+      if (opts.remote.takeover) throw new Error(opts.remote.takeover);
       const where = session?.viewerUrl ? ` You can watch it at ${session.viewerUrl}.` : '';
       throw new Error(
         opts.remote.noWindow

@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { defineTool, type ToolResult } from '@remy/core';
 import { z } from 'zod';
 import { type BoatConfig, type BoatDeps, boatComputer } from './boat-computer.ts';
+import { type InstaboxConfig, type InstaboxDeps, instaboxComputer } from './instabox-computer.ts';
 
 export interface ComputerOutput {
   exitCode: number;
@@ -11,7 +12,25 @@ export interface ComputerOutput {
   stderr: string;
 }
 
+/** A private HTTPS address for one port of a machine. `headers` and `secrets` are secret. */
+export interface OpenPort {
+  url: string;
+  headers: Record<string, string>;
+  secrets: string[];
+}
+
+/** Machines that can give a port a private address (cloud machines). */
+export interface ComputerPorts {
+  /** Where the server inside the machine must listen for the service to reach it. */
+  listenOn: '127.0.0.1' | '0.0.0.0';
+  open(port: number, signal?: AbortSignal): Promise<OpenPort>;
+  close(port: number): Promise<void>;
+  /** A page where the person can watch or take over the machine's screen. */
+  viewerUrl?: string;
+}
+
 export interface Computer {
+  readonly ports?: ComputerPorts;
   /** The name the user gave it, e.g. "home-server". */
   readonly name: string;
   /** One line shown on the approval card, e.g. "ssh remy@10.0.0.5". */
@@ -84,7 +103,7 @@ export interface DockerConfig {
   network?: 'bridge' | 'none';
 }
 
-export type ComputerConfig = SshConfig | DockerConfig | BoatConfig;
+export type ComputerConfig = SshConfig | DockerConfig | BoatConfig | InstaboxConfig;
 
 /**
  * A machine reached over ssh with the user's own key. Host key checking stays on (the host must
@@ -262,7 +281,13 @@ export function computerFromConfig(
   cfg: ComputerConfig,
   exec: Exec = nodeExec,
   boat?: BoatDeps,
+  instabox?: InstaboxDeps,
 ): Computer {
+  if (cfg.kind === 'instabox') {
+    if (!instabox)
+      throw new Error(`${cfg.name}: an InstaBox machine needs a way to read the InstaBox key`);
+    return instaboxComputer(cfg, instabox);
+  }
   if (cfg.kind === 'boat') {
     if (!boat) throw new Error(`${cfg.name}: a Boat computer needs a way to read the Boat key`);
     return boatComputer(cfg, boat);
@@ -272,6 +297,7 @@ export function computerFromConfig(
 
 /** One plain line for a config entry, without making a connection. */
 export function describeComputer(cfg: ComputerConfig): string {
+  if (cfg.kind === 'instabox') return `InstaBox cloud machine ${cfg.machine ?? `remy-${cfg.name}`}`;
   if (cfg.kind === 'boat')
     return `Boat cloud computer remy-${cfg.name} (${cfg.size ?? 'default'}, EU)`;
   if (cfg.kind === 'docker')

@@ -11,7 +11,7 @@ export type SearchServiceKind = 'search' | 'reader' | 'browser';
 export interface SearchServiceView {
   id: string;
   label: string;
-  key: 'env' | 'keychain' | 'none';
+  key: 'env' | 'keychain' | 'file' | 'none';
   kind: SearchServiceKind;
   note?: string;
 }

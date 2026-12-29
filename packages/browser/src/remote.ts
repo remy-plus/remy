@@ -9,6 +9,10 @@ export interface RemoteSession {
   /** Where the driver connects. Contains a secret: never log it. */
   cdpUrl: string;
   sessionId: string;
+  /** Sent when connecting. Secret. */
+  headers?: Record<string, string>;
+  /** Extra values to hide from every message. */
+  secrets?: string[];
   /** A link the person can open to watch the session, when the service offers one. */
   viewerUrl?: string;
   /** Releases the session. Never throws. */
@@ -24,6 +28,8 @@ export interface RemoteSessionProvider {
   notice?: string;
   /** Why there is no window to show. Default: the cloud-browser sentence. */
   noWindow?: string;
+  /** What to say when a step needs the person and they can reach the browser another way. */
+  takeover?: string;
   /** Open a new tab instead of adopting one the engine already has (Lightpanda's start-up page cannot navigate). */
   ownTab?: boolean;
   createSession(): Promise<RemoteSession>;
