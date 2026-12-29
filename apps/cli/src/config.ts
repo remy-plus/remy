@@ -7,6 +7,7 @@ import {
   type BoatConfig,
   type ComputerConfig,
   type DockerConfig,
+  type InstaboxConfig,
   type SshConfig,
 } from '@remy/tools';
 
@@ -90,9 +91,16 @@ export function loadConfig(cwd: string, home: string): FileConfig {
         if (typeof o[k] !== 'string') throw bad(`${at} needs "${k}" as text`);
         return o[k] as string;
       };
-      if (o.kind !== undefined && o.kind !== 'ssh' && o.kind !== 'docker' && o.kind !== 'boat')
-        throw bad(`${at}: "kind" must be "ssh", "docker" or "boat"`);
+      const kinds = [undefined, 'ssh', 'docker', 'boat', 'instabox'];
+      if (!kinds.includes(o.kind as string | undefined))
+        throw bad(`${at}: "kind" must be "ssh", "docker", "boat" or "instabox"`);
       text('name', true);
+      if (o.browser !== undefined && typeof o.browser !== 'boolean')
+        throw bad(`${at}: "browser" must be true or false`);
+      if (o.kind === 'instabox') {
+        text('machine', false);
+        return o as unknown as InstaboxConfig;
+      }
       if (o.kind === 'boat') {
         if (
           o.size !== undefined &&

@@ -355,7 +355,7 @@ export interface BrowserState {
 export interface SearchService {
   id: string;
   label: string;
-  key: 'env' | 'keychain' | 'none';
+  key: 'env' | 'keychain' | 'file' | 'none';
   kind: 'search' | 'reader' | 'browser';
   note?: string;
 }

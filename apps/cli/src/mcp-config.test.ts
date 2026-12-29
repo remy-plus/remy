@@ -241,7 +241,7 @@ describe('docker computers in remy.config.json', () => {
   });
 
   it.each([
-    [{ kind: 'vm', name: 'x' }, /"kind" must be "ssh", "docker" or "boat"/],
+    [{ kind: 'vm', name: 'x' }, /"kind" must be "ssh", "docker", "boat" or "instabox"/],
     [{ kind: 'boat', name: 'x', size: 'huge' }, /"size" must be/],
     [{ kind: 'boat', name: 'x', idleStopSeconds: 'x' }, /"idleStopSeconds" must be a number/],
     [{ kind: 'docker', name: 'x' }, /either "container" or "image"/],

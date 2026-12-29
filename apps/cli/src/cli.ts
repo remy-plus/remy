@@ -73,6 +73,7 @@ import {
   editFile,
   finish,
   HOWTO_HINT,
+  type InstaboxDeps,
   listFiles,
   makeDir,
   moveFile,
@@ -100,7 +101,12 @@ import {
   writeMarker,
 } from './background.ts';
 import { machineHasBrowser as hasBrowser } from './browser-found.ts';
-import { makeKeyReader, remoteBrowserStatus, resolveRemoteBrowser } from './browser-remote.ts';
+import {
+  type BrowserMachines,
+  makeKeyReader,
+  remoteBrowserStatus,
+  resolveRemoteBrowser,
+} from './browser-remote.ts';
 import {
   type ConnectApi,
   createChat,
@@ -137,7 +143,7 @@ import { searchCommand, TEST_QUERY } from './search-command.ts';
 import { createApprovalsMount } from './serve-approvals.ts';
 import { createSearchMount, type SearchStatusView } from './serve-search.ts';
 import { installerFor } from './service.ts';
-import { readServiceKey } from './service-keys.ts';
+import { readServiceKey, saveServiceKey } from './service-keys.ts';
 
 /** Past tasks `recall` searches. */
 const MAX_EPISODES = 300;
@@ -374,7 +380,8 @@ Usage
   remy computer list|add|test|rm  Machines Remy may run commands on: add <name> --docker <image>
                                   (Remy keeps its own container), --container <name>,
                                   --ssh user@host[:port] [--key <path>], or --boat [--size s]
-                                  (your own Boat cloud computer); test runs uname -a there
+                                  (your own Boat cloud computer), or --instabox [--machine m]; --browser also opens
+                                  web pages there; test runs uname -a there
   remy search [key <id> [--key-stdin]|test [<service>]]
                                   Which search route answers and why, and which services have a key
                                   (environment or Keychain); key saves one in the Keychain without
@@ -480,6 +487,8 @@ Setup
   Rendering (CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN); REMY_READER=firecrawl|cloudflare|
   always|off overrides. REMY_BROWSER=steel|browserbase uses a cloud browser (STEEL_API_KEY, or
   BROWSERBASE_API_KEY and BROWSERBASE_PROJECT_ID); save any of these keys with remy search key <id>.
+  REMY_BROWSER=instabox|boat, or a machine added with --browser, uses a browser on your own
+  cloud machine.
 `;
 
 const OPTIONS = {
@@ -535,6 +544,9 @@ const OPTIONS = {
   note: { type: 'string' },
   docker: { type: 'string' },
   boat: { type: 'boolean' },
+  instabox: { type: 'boolean' },
+  machine: { type: 'string' },
+  browser: { type: 'boolean' },
   size: { type: 'string' },
   region: { type: 'string' },
   container: { type: 'string' },
@@ -980,8 +992,19 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
   const machineHasBrowser = () =>
     browserOn() && hasBrowser({ platform: process.platform, env, home: deps.homeDir ?? homedir() });
   // The person's own Boat key, read only when a Boat computer first runs a command.
-  const boatDeps = (): BoatDeps => ({
-    getKey: async () => (await readServiceKey('BOAT_API_KEY', 'boat', env)).value,
+  const machineKey = (name: string, account: string) => async () => {
+    const { value } = await readServiceKey(name, account, env, { home });
+    if (value) addSecret(name, value);
+    return value;
+  };
+  const boatDeps = (): BoatDeps => ({ getKey: machineKey('BOAT_API_KEY', 'boat') });
+  // The person's own InstaBox key, read the same way.
+  const instaboxDeps = (): InstaboxDeps => ({
+    getKey: machineKey('INSTABOX_API_KEY', 'instabox'),
+  });
+  const browserMachines = (file: FileConfig): BrowserMachines => ({
+    list: file.computers ?? [],
+    make: (cfg) => computerFromConfig(cfg, undefined, boatDeps(), instaboxDeps()),
   });
   // Search keys: the environment, plus any found in the Keychain once `prepareSearch` has run. That
   // runs only when a search is first needed (the first web_search call, `remy search`, `remy
@@ -1080,7 +1103,7 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
       schedules: () => openSchedules(home).list().length,
       search: lazySearch ? { order: [], override: false, off: false } : searchPlan(file),
       remoteBrowser: () => {
-        const c = resolveRemoteBrowser(env, makeKeyReader(env));
+        const c = resolveRemoteBrowser(env, makeKeyReader(env), undefined, browserMachines(file));
         return c.kind === 'remote'
           ? { ok: true, detail: remoteNotice(c.provider.label) }
           : c.kind === 'error'
@@ -1119,7 +1142,7 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
     const allow = list(flags['net-allow']) ?? file.netAllow;
     // REMY_BROWSER=steel|browserbase: a cloud browser. A missing key is an error, never a quiet
     // switch back to this computer.
-    const choice = resolveRemoteBrowser(env, makeKeyReader(env));
+    const choice = resolveRemoteBrowser(env, makeKeyReader(env), undefined, browserMachines(file));
     if (choice.kind === 'error') throw new Error(choice.message);
     if (choice.kind === 'remote')
       for (const v of choice.secrets) addSecret('REMOTE_BROWSER_KEY', v);
@@ -1207,7 +1230,7 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
     // Machines the user set up in remy.config.json. A bad entry stops here with the reason.
     if (file.computers?.length)
       for (const t of createComputerTools(
-        file.computers.map((c) => computerFromConfig(c, undefined, boatDeps())),
+        file.computers.map((c) => computerFromConfig(c, undefined, boatDeps(), instaboxDeps())),
       ))
         tools.add(t);
     const helpersOn = env.REMY_HELPERS === 'on' || env.REMY_HELPERS === 'act';
@@ -2058,11 +2081,15 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
             key: flags.key,
             network: flags.network,
             boat: Boolean(flags.boat),
+            instabox: Boolean(flags.instabox),
+            machine: flags.machine as string | undefined,
+            browser: Boolean(flags.browser),
             size: flags.size as string | undefined,
             region: flags.region as string | undefined,
           },
           list: () => cfg().computers ?? [],
           boat: boatDeps(),
+          instabox: instaboxDeps(),
           configPath:
             [join(cwd, 'remy.config.json'), join(home, 'remy.config.json')].find(existsSync) ??
             join(home, 'remy.config.json'),
@@ -2074,6 +2101,7 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
           rest,
           keyStdin: Boolean(flags['key-stdin']),
           env: searchEnv,
+          home,
           isTTY: deps.isTTY,
           out: deps.out,
           plan: searchPlan(cfg()),
@@ -2824,23 +2852,17 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
                 onKey: (k) => addSecret(`SEARCH_KEY_${setupKeys++}`, k),
                 // The same rule as `remy search key`: the Keychain on a Mac, the environment
                 // anywhere else. A key never comes back out.
-                saveKey: (id, key) => {
-                  if (process.platform !== 'darwin' || keychainOff(env))
-                    throw new Error(
-                      'The Keychain is not used here. Set the key in the environment instead.',
-                    );
-                  if (!keychainSet(realExec, id, key))
-                    throw new Error(
-                      'The Keychain would not take that key. Try again in the terminal, or set the environment variable.',
-                    );
-                },
+                saveKey: (id, key) => void saveServiceKey(id, key, { env, home }),
                 searchStatus: async (): Promise<SearchStatusView> => {
                   const f = cfg();
-                  const [keys, rd, bs] = await Promise.all([
+                  const [keys, rd, bs, instabox, boat] = await Promise.all([
                     resolveSearchKeys(env, keyOpts),
                     resolveReader(env, keyOpts),
                     remoteBrowserStatus(env, keyOpts),
+                    readServiceKey('INSTABOX_API_KEY', 'instabox', env, { ...keyOpts, home }),
+                    readServiceKey('BOAT_API_KEY', 'boat', env, { ...keyOpts, home }),
                   ]);
+                  for (const k of [instabox, boat]) if (k.value) addSecret('MACHINE_KEY', k.value);
                   for (const k of [...keys.found, ...rd.found, ...bs.found])
                     addSecret(k.name, k.value);
                   const plan = planFor(f, keys.env);
@@ -2894,6 +2916,20 @@ async function run(argv: string[], deps: CliDeps): Promise<number> {
                             : bs.sources.browserbase,
                         kind: 'browser' as const,
                         note: 'A cloud browser, used when REMY_BROWSER=browserbase. Needs a project id.',
+                      },
+                      {
+                        id: 'instabox',
+                        label: 'InstaBox',
+                        key: instabox.source,
+                        kind: 'browser' as const,
+                        note: 'Your own cloud machine. Add it once in the terminal: remy computer add cloud --instabox --browser',
+                      },
+                      {
+                        id: 'boat',
+                        label: 'Boat',
+                        key: boat.source,
+                        kind: 'browser' as const,
+                        note: 'Your own cloud machine. Add it once in the terminal: remy computer add cloud --boat --browser',
                       },
                     ],
                   };

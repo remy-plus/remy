@@ -21,6 +21,7 @@ export const SEARCH_TRUST =
 const KEY_WORDS: Record<SearchService['key'], string> = {
   keychain: "Key in this Mac's Keychain",
   env: 'Key set in the environment',
+  file: 'Key saved on the computer running Remy',
   none: 'No key yet',
 };
 
