@@ -24,8 +24,8 @@ export interface InstaboxDeps {
 const BASE = 'https://api.instabox.sh/v1';
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const READY_WAIT_MS = 180_000;
-/** Running, or paused by InstaBox for being idle: a command wakes it. */
-const USABLE = new Set(['running', 'suspended']);
+/** Stopped, or paused for being idle. Both need starting: a command alone does not wake one. */
+const ASLEEP = new Set(['stopped', 'suspended']);
 const CHANGING = new Set(['creating', 'starting', 'stopping', 'suspending', 'resuming']);
 
 export const INSTABOX_NO_KEY =
@@ -171,14 +171,14 @@ export function instaboxComputer(cfg: InstaboxConfig, deps: InstaboxDeps): Compu
     for (;;) {
       const { state } = (await api('GET', path, { signal })) as { state?: unknown };
       const now = String(state);
-      if (USABLE.has(now)) return machineId;
-      if (now === 'stopped' && !started) {
+      if (now === 'running') return machineId;
+      if (ASLEEP.has(now) && !started) {
         started = true;
         await api('POST', `${path}/start`, {
           headers: { 'idempotency-key': randomUUID() },
           signal,
         });
-      } else if (now !== 'stopped' && !CHANGING.has(now)) {
+      } else if (!ASLEEP.has(now) && !CHANGING.has(now)) {
         throw new ComputerSetupError(
           `The InstaBox machine is in state "${now}" and cannot run commands.`,
         );

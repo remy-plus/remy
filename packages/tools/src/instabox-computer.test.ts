@@ -46,8 +46,8 @@ const mk = (replies: Reply[], cfg: Partial<InstaboxConfig> = { machine: 't3os-de
 const opts = { timeoutMs: 60_000 };
 
 describe('instaboxComputer', () => {
-  it('runs on the named machine, and a paused one is woken by the command itself', async () => {
-    const { c, calls } = mk([listed(), state('suspended'), done()]);
+  it('runs on the named machine', async () => {
+    const { c, calls } = mk([listed(), state('running'), done()]);
     expect(await c.run('echo hi', opts)).toEqual({ exitCode: 0, stdout: 'hi\n', stderr: '' });
     expect(calls.map((x) => `${x.method} ${x.path}`)).toEqual([
       'GET /machines?limit=100',
@@ -57,12 +57,12 @@ describe('instaboxComputer', () => {
     expect(calls[2]?.body).toEqual({ cmd: 'echo hi', timeoutSeconds: 60 });
   });
 
-  it('starts a stopped machine first', async () => {
+  it.each(['stopped', 'suspended'])('starts a %s machine first', async (asleep) => {
     const { c, calls } = mk([
       listed(),
-      state('stopped'),
+      state(asleep),
       {},
-      state('starting'),
+      state('resuming'),
       state('running'),
       done(),
     ]);
